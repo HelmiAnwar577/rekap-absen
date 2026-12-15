@@ -45,18 +45,32 @@ main section[hidden]{display:none}
 </style>
 <header>
   <div class="wrap">
-    <h1>Rekap Absen Semester</h1>
+    <h1>Rekap Absensi Siswa</h1>
     <div class="sub"><span id="hSchool">SMK YPE Cilacap</span><span id="hSmt"></span><span id="hEngine" class="chip off">Menyiapkan pembaca…</span></div>
   </div>
 </header>
 <nav><div class="wrap" role="tablist">
   <button data-tab="scan" aria-selected="true">1. Scan foto</button>
   <button data-tab="cek" aria-selected="false">2. Periksa <span id="nBadge" class="badge" hidden></span></button>
-  <button data-tab="rekap" aria-selected="false">3. Rekap semester</button>
+  <button data-tab="rekap" aria-selected="false">3. Rekap</button>
+  <button data-tab="arsip" aria-selected="false">Arsip</button>
   <button data-tab="set" aria-selected="false">Pengaturan</button>
 </div></nav>
 
 <main>
+<style>
+.pbar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;padding-top:16px}
+.pbar label,.pbar .pl{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;min-height:44px}
+.seg button{border:0;border-radius:0;background:var(--bg);flex:1;padding:0 12px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--ink);color:var(--bg)}
+</style>
+<div class="wrap pbar" id="pbar">
+  <label style="flex:1 1 170px">Kelas<input id="pKelas" list="kelasList" placeholder="mis. X Akuntansi 1" autocomplete="off"><datalist id="kelasList"></datalist></label>
+  <label style="flex:0 1 150px">Tahun ajaran<select id="pTa"></select></label>
+  <div class="pl" style="flex:1 1 270px">Periode<div class="seg" id="pSmt"><button data-smt="ganjil">Ganjil</button><button data-smt="genap">Genap</button><button data-smt="tahun">Setahun</button></div></div>
+</div>
 <!-- SCAN -->
 <style>
 .drop{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:center;border-radius:16px;padding:24px;background:var(--card)}
@@ -106,11 +120,12 @@ main section[hidden]{display:none}
 
     <div class="months" id="mStrip"></div>
     <p class="small mut" id="mNote" style="margin:0"></p>
+    <p class="small" id="oNote" style="margin:6px 0 0" hidden></p>
 
     <div id="cards" class="cards"></div>
     <div id="emptyScan" class="empty">
       <div class="steps">
-        <div><b>1. Foto tiap bulan</b>Juli sampai Desember (semester ganjil) atau Januari sampai Juni (semester genap).</div>
+        <div><b>1. Foto tiap bulan</b>Semester dan tahun ajaran dikenali otomatis dari tulisan "Bulan / Tahun" di kertas. Pilih kelasnya di atas.</div>
         <div><b>2. Periksa hasil baca</b>Baris yang angkanya tidak cocok dengan kolom Jumlah ditandai kuning.</div>
         <div><b>3. Ambil rekap</b>Total Sakit, Ijin dan Lain-lain per siswa satu semester, siap diunduh ke Excel.</div>
       </div>
@@ -152,6 +167,7 @@ table.ed .x{min-height:36px;padding:0 10px;color:var(--bad)}
       <div class="rvTop">
         <label>Bulan<select id="rvBulan"></select></label>
         <label>Tahun<input id="rvTahun" type="number" inputmode="numeric" style="width:6.5em"></label>
+        <label>Kelas<input id="rvKelas" list="kelasList" style="width:11em" autocomplete="off"></label>
         <button id="rvZoom">Perbesar foto</button>
         <button id="rvAdd">+ Baris</button>
         <button id="rvRedo">Baca ulang</button>
@@ -202,11 +218,11 @@ table.rk tfoot td{font-weight:800;border-top:2px solid var(--ink)}
 </style>
 <section id="t-rekap" hidden>
   <div class="wrap">
-    <div id="rkEmpty" class="empty">Rekap muncul setelah minimal satu foto bulan semester ini selesai dibaca.</div>
+    <div id="rkEmpty" class="empty"></div>
     <div id="rkBox" hidden>
       <div class="hero">
         <div class="slab">
-          <div class="small" style="font-weight:700">Total ketidakhadiran semester</div>
+          <div class="small" style="font-weight:700" id="kTitle">Total ketidakhadiran</div>
           <div class="big num" id="kTot">0</div>
           <div class="parts num"><span><b id="kS">0</b>Sakit</span><span><b id="kI">0</b>Ijin</span><span><b id="kL">0</b>Lain-lain</span></div>
           <div class="small" id="kSub" style="margin-top:12px"></div>
@@ -245,15 +261,33 @@ table.rk tfoot td{font-weight:800;border-top:2px solid var(--ink)}
 .box h3{margin-bottom:8px}
 .box .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
 </style>
+<style>
+.arc{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px;margin-top:14px}
+.arc>div{border:1px solid var(--line);border-radius:14px;padding:14px}
+.arc h3{margin-bottom:8px}
+.arc .ms{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+.arc .ms span{font-size:12px;font-weight:700;padding:3px 6px;border-radius:6px;color:var(--mut);border:1px solid var(--line)}
+.arc .ms span.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.arc .ms i{width:8px}
+.arc .bt{display:flex;flex-wrap:wrap;gap:8px}
+.arc .bt button{flex:1;font-size:14px;min-height:40px;padding:0 10px}
+.arc .bt button.on{outline:3px solid var(--y)}
+</style>
+<section id="t-arsip" hidden>
+  <div class="wrap">
+    <h2>Arsip semua kelas &amp; tahun ajaran</h2>
+    <p class="mut small" style="margin:6px 0 0">Setiap foto otomatis masuk ke kelas, tahun ajaran dan semesternya. Ketuk untuk membuka rekapnya.</p>
+    <div class="arc" id="arc"></div>
+    <div id="arcEmpty" class="empty" hidden>Belum ada data.</div>
+  </div>
+</section>
+
 <section id="t-set" hidden>
   <div class="wrap">
     <h2 style="margin-bottom:14px">Pengaturan</h2>
     <div class="form">
       <label>Nama sekolah<input id="sSekolah"></label>
-      <label>Kelas<input id="sKelas" placeholder="mis. X Akuntansi 1"></label>
-      <label>Wali kelas<input id="sWali"></label>
-      <label>Semester<select id="sSmt"><option value="ganjil">Ganjil (Juli–Desember)</option><option value="genap">Genap (Januari–Juni)</option></select></label>
-      <label>Tahun ajaran<input id="sTa" placeholder="2026/2027"></label>
+      <label><span id="sWaliL">Wali kelas</span><input id="sWali"></label>
     </div>
 
     <div class="box" id="boxClaude" hidden>
@@ -288,7 +322,7 @@ table.rk tfoot td{font-weight:800;border-top:2px solid var(--ink)}
 <style>
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:700;font-size:14px;max-width:calc(100% - 32px);z-index:20;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
-@media print{nav,header .chip,.tools,details,#t-scan,#t-cek,#t-set,.hero{display:none!important}#t-rekap{display:block!important}header{background:none;color:#000}}
+@media print{nav,#pbar,header .chip,.tools,details,#t-scan,#t-cek,#t-set,#t-arsip,.hero{display:none!important}#t-rekap{display:block!important}header{background:none;color:#000}}
 </style>
 <style>
 #cam{position:fixed;inset:0;z-index:30;background:#000;color:#fff;display:flex;flex-direction:column}
@@ -323,11 +357,21 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const BULAN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const BS=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const S=Object.assign({sekolah:'SMK YPE Cilacap',kelas:'',wali:'',smt:'ganjil',ta:'2026/2027',tier:'complex',gkey:'',gmodel:'',hari:{},sort:'nis'},LS.get('rekapAbsen.set',{}));
+const smtOf=b=>b>=7?'ganjil':'genap';
+const taOf=(b,y)=>b>=7?y+'/'+(y+1):(y-1)+'/'+y;
+const NOW=new Date(),TODAY_TA=taOf(NOW.getMonth()+1,NOW.getFullYear());
+const S=Object.assign({sekolah:'SMK YPE Cilacap',kelas:'',walis:{},smt:smtOf(NOW.getMonth()+1),ta:TODAY_TA,tier:'complex',gkey:'',gmodel:'',hari:{},sort:'nis'},LS.get('rekapAbsen.set',{}));
+if(!S.walis)S.walis={};if(S.wali&&S.kelas&&!S.walis[S.kelas])S.walis[S.kelas]=S.wali;
+if(!/^\d{4}\/\d{4}$/.test(S.ta||''))S.ta=TODAY_TA;
 const saveSet=()=>{LS.set('rekapAbsen.set',S);head()};
 let scans=[];const imgs={};const blobs={};let cur=null,zoom=false;
 const api={mode:'',sample:null,db:null,uid:null,dl:null};
-const months=()=>S.smt==='genap'?[1,2,3,4,5,6]:[7,8,9,10,11,12];
+const months=()=>S.smt==='genap'?[1,2,3,4,5,6]:S.smt==='tahun'?[7,8,9,10,11,12,1,2,3,4,5,6]:[7,8,9,10,11,12];
+const kOf=s=>(s.kelas||'').trim();
+const inView=s=>!!s.bulan&&!!s.tahun&&kOf(s)===(S.kelas||'').trim()&&taOf(s.bulan,s.tahun)===S.ta&&months().includes(s.bulan);
+const perLabel=()=>(S.smt==='tahun'?'Tahun ajaran ':'Semester '+(S.smt==='genap'?'Genap ':'Ganjil '))+S.ta;
+const viewLabel=()=>(S.kelas?'Kelas '+S.kelas+' · ':'')+perLabel();
+const inferYear=b=>{const [a,c]=S.ta.split('/').map(Number);return b>=7?a:c};
 const toastEl=$('#toast');let tt;
 function toast(m){toastEl.textContent=m;toastEl.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>toastEl.classList.remove('on'),3200)}
 
@@ -416,7 +460,7 @@ async function pickModel(){
 }
 
 /* ---------- storage ---------- */
-const clean=s=>({id:s.id,bulan:s.bulan,tahun:s.tahun,siswa:s.siswa,nama:s.nama||'',created:s.created,by:s.by||''});
+const clean=s=>({id:s.id,kelas:kOf(s),bulan:s.bulan,tahun:s.tahun,siswa:s.siswa,nama:s.nama||'',created:s.created,by:s.by||''});
 const sTimers={};
 function persist(s){
   clearTimeout(sTimers[s.id]);
@@ -429,11 +473,12 @@ async function removeStored(id){
   if(api.db&&api.uid){try{await api.db.doc('data/users/'+api.uid+'/'+id).delete()}catch(e){}}
   else LS.set('rekapAbsen.scans',scans.filter(x=>x.status==='ok').map(clean));
 }
-function loadLocal(){scans=LS.get('rekapAbsen.scans',[]).map(s=>Object.assign(s,{status:'ok'}))}
+const fix=s=>{if(s.kelas==null)s.kelas=S.kelas||'';return Object.assign(s,{status:'ok'})};
+function loadLocal(){scans=LS.get('rekapAbsen.scans',[]).map(fix)}
 async function loadDb(){
   const col=api.db.collection('data/users/'+api.uid);
   const snap=await Promise.race([col.get(),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),10000))]);
-  const got=snap.docs.map(d=>Object.assign(JSON.parse(JSON.stringify(d.data())),{status:'ok'}));
+  const got=snap.docs.map(d=>fix(JSON.parse(JSON.stringify(d.data()))));
   const live=scans.filter(s=>s.status!=='ok'||!got.find(g=>g.id===s.id));
   scans=got.concat(live);
 }
@@ -442,7 +487,7 @@ async function loadDb(){
 let active=0;const MAX=()=>api.mode==='gemini'?3:2;
 async function addFiles(files){
   const add=[];
-  for(const f of files){const id='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);const sc={id,nama:f.name||'foto',created:Date.now(),status:'prep',bulan:0,tahun:0,siswa:[]};scans.push(sc);add.push([sc,f])}
+  for(const f of files){const id='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);const sc={id,kelas:(S.kelas||'').trim(),nama:f.name||'foto',created:Date.now(),status:'prep',bulan:0,tahun:0,siswa:[]};scans.push(sc);add.push([sc,f])}
   renderScan();
   for(const [sc,f] of add){try{const b=await prep(f);blobs[sc.id]=b;imgs[sc.id]=URL.createObjectURL(b);sc.status='wait'}catch(e){sc.status='err';sc.err='Foto tidak bisa dibuka'}renderScan();run()}
 }
@@ -454,7 +499,9 @@ async function readOne(sc){
       const v=norm(api.mode==='claude'?await readClaude(blobs[sc.id]):await readGemini(blobs[sc.id]));
       if(!v.siswa.length)throw new Error('Tidak ada baris siswa yang terbaca. Foto ulang lebih jelas.');
       Object.assign(sc,v,{status:'ok',err:'',by:api.mode});
-      const old=scans.filter(x=>x!==sc&&x.status==='ok'&&x.bulan&&x.bulan===sc.bulan&&x.tahun===sc.tahun);
+      if(sc.bulan&&!sc.tahun)sc.tahun=inferYear(sc.bulan);
+      if(sc.bulan&&kOf(sc)===(S.kelas||'').trim()&&!inView(sc)){S.ta=taOf(sc.bulan,sc.tahun);if(S.smt!=='tahun')S.smt=smtOf(sc.bulan);saveSet();toast('Foto '+BULAN[sc.bulan-1]+' '+sc.tahun+' masuk ke '+perLabel()+'. Tampilan dipindah ke periode itu.')}
+      const old=scans.filter(x=>x!==sc&&x.status==='ok'&&x.bulan&&x.bulan===sc.bulan&&x.tahun===sc.tahun&&kOf(x)===kOf(sc));
       if(old.length)toast(BULAN[sc.bulan-1]+' sudah ada; foto terbaru yang dipakai. Hapus yang lama bila perlu.');
       persist(sc);return;
     }catch(e){if(e&&e.retry&&t<2){sc.err='Antre di server, mencoba lagi…';renderScan();await sleep(6000*(t+1));continue}sc.status='err';sc.err=(e&&e.message)||String(e);return}
@@ -513,7 +560,7 @@ const mode=arr=>{const m=new Map();let best='',bc=0;for(const v of arr){if(!v)co
 /* ---------- build recap ---------- */
 function build(){
   const ms=months(),byM={},dup=[];
-  for(const s of scans){if(s.status!=='ok'||!ms.includes(s.bulan))continue;if(byM[s.bulan]){dup.push(s.bulan);if(s.created>byM[s.bulan].created)byM[s.bulan]=s}else byM[s.bulan]=s}
+  for(const s of scans){if(s.status!=='ok'||!inView(s))continue;if(byM[s.bulan]){dup.push(s.bulan);if(s.created>byM[s.bulan].created)byM[s.bulan]=s}else byM[s.bulan]=s}
   const used=ms.filter(m=>byM[m]);
   const st=[];
   for(const m of used)for(const r of byM[m].siswa){
@@ -522,56 +569,58 @@ function build(){
     if(!best){best={nis:[],names:[],m:{}};st.push(best)}
     if(r.nis)best.nis.push(r.nis);best.names.push(r.nama);best.m[m]={s:r.s,i:r.i,l:r.l};
   }
-  const hari=used.reduce((a,m)=>a+(+S.hari[m]||0),0),pctOn=used.length>0&&used.every(m=>+S.hari[m]>0);
-  const out=st.map(x=>{const nm=mode(x.names.map(n=>tc(n)));const o={nis:mode(x.nis),nama:nm,m:x.m,S:0,I:0,L:0,miss:used.filter(m=>!x.m[m])};for(const m of used)if(x.m[m]){o.S+=x.m[m].s;o.I+=x.m[m].i;o.L+=x.m[m].l}o.J=o.S+o.I+o.L;o.p=pctOn?Math.max(0,(hari-o.J)/hari*100):null;return o});
+  const hk=m=>+S.hari[S.ta+'-'+m]||0,yr=S.smt==='tahun';
+  const hari=used.reduce((a,m)=>a+hk(m),0),pctOn=used.length>0&&used.every(m=>hk(m)>0);
+  const out=st.map(x=>{const nm=mode(x.names.map(n=>tc(n)));const o={nis:mode(x.nis),nama:nm,m:x.m,S:0,I:0,L:0,miss:used.filter(m=>!x.m[m])};for(const m of used)if(x.m[m]){o.S+=x.m[m].s;o.I+=x.m[m].i;o.L+=x.m[m].l}o.J=o.S+o.I+o.L;o.G=0;o.E=0;for(const m of used)if(x.m[m]){const t=x.m[m].s+x.m[m].i+x.m[m].l;if(m>=7)o.G+=t;else o.E+=t}o.p=pctOn?Math.max(0,(hari-o.J)/hari*100):null;return o});
   const so=S.sort;
   out.sort(so==='abs'?(a,b)=>b.J-a.J||a.nama.localeCompare(b.nama):so==='nama'?(a,b)=>a.nama.localeCompare(b.nama):(a,b)=>(+a.nis||1e9)-(+b.nis||1e9)||a.nama.localeCompare(b.nama));
   const per={};for(const m of used)per[m]={s:0,i:0,l:0};for(const o of out)for(const m of used)if(o.m[m]){per[m].s+=o.m[m].s;per[m].i+=o.m[m].i;per[m].l+=o.m[m].l}
-  const tot={S:0,I:0,L:0};for(const o of out){tot.S+=o.S;tot.I+=o.I;tot.L+=o.L}tot.J=tot.S+tot.I+tot.L;
-  return {used,out,per,tot,pctOn,hari,dup:[...new Set(dup)],byM};
+  const tot={S:0,I:0,L:0};for(const o of out){tot.S+=o.S;tot.I+=o.I;tot.L+=o.L}tot.J=tot.S+tot.I+tot.L;tot.G=out.reduce((a,o)=>a+o.G,0);tot.E=out.reduce((a,o)=>a+o.E,0);
+  return {used,out,per,tot,pctOn,hari,yr,dup:[...new Set(dup)],byM};
 }
 
 /* ---------- render ---------- */
 function head(){
-  $('#hSchool').textContent=S.sekolah+(S.kelas?' · Kelas '+S.kelas:'');
-  $('#hSmt').textContent='Semester '+(S.smt==='genap'?'Genap':'Ganjil')+(S.ta?' '+S.ta:'');
+  $('#hSchool').textContent=S.sekolah;
+  $('#hSmt').textContent=viewLabel();
   const e=$('#hEngine');
   if(api.mode==='claude'){e.textContent=api.sample?'Pembaca: Claude':'Pembaca Claude tidak tersedia';e.classList.toggle('off',!api.sample)}
   else if(api.mode==='gemini'){e.textContent=S.gkey?'Pembaca: Gemini'+(S.gmodel?' ('+S.gmodel+')':''):'Isi API key Gemini';e.classList.toggle('off',!S.gkey)}
 }
 function renderScan(){
-  const ms=months(),have=new Set(scans.filter(s=>s.status==='ok').map(s=>s.bulan));
+  const ms=months(),vis=scans.filter(s=>s.status==='ok'&&inView(s)),have=new Set(vis.map(s=>s.bulan));
   $('#mStrip').innerHTML=ms.map(m=>`<span class="${have.has(m)?'on':''}">${BS[m-1]}</span>`).join('');
   const miss=ms.filter(m=>!have.has(m));
-  $('#mNote').textContent=miss.length?(miss.length===6?'Belum ada bulan yang terbaca.':'Belum ada: '+miss.map(m=>BULAN[m-1]).join(', ')+'.'):'Semua bulan semester ini sudah ada.';
-  const list=scans.slice().sort((a,b)=>(a.bulan||99)-(b.bulan||99)||a.created-b.created);
+  $('#mNote').textContent=miss.length?(miss.length===ms.length?'Belum ada bulan yang terbaca untuk '+viewLabel()+'.':'Belum ada: '+miss.map(m=>BULAN[m-1]).join(', ')+'.'):'Semua bulan '+perLabel()+' sudah ada.';
+  const others=scans.filter(s=>s.status==='ok'&&s.bulan&&!inView(s)).length;const on=$('#oNote');on.hidden=!others;on.innerHTML=others?`${others} foto lain tersimpan di kelas atau periode lain. <button data-go="arsip" style="min-height:32px;font-size:13px;padding:0 10px">Buka Arsip</button>`:'';
+  const list=scans.filter(s=>s.status!=='ok'||!s.bulan||inView(s)).sort((a,b)=>(a.bulan||99)-(b.bulan||99)||a.created-b.created);
   $('#emptyScan').hidden=scans.length>0;
   $('#cards').innerHTML=list.map(s=>{
     const fl=s.status==='ok'?s.siswa.filter(r=>flagOf(r).length).length:0;
-    const out=s.status==='ok'&&!ms.includes(s.bulan);
-    const old=s.status==='ok'&&s.bulan&&scans.some(x=>x!==s&&x.status==='ok'&&x.bulan===s.bulan&&x.created>s.created);
+    const out=false;
+    const old=s.status==='ok'&&s.bulan&&scans.some(x=>x!==s&&x.status==='ok'&&inView(x)&&x.bulan===s.bulan&&x.created>s.created);
     const st=s.status==='prep'?'<span class="st">Menyiapkan foto…</span>':s.status==='wait'?'<span class="st">Menunggu giliran…</span>':s.status==='read'?`<span class="st"><span class="spin"></span> ${esc(s.err||'Sedang dibaca…')}</span>`:s.status==='err'?`<span class="st err">${esc(s.err)}</span>`:`<span class="st ${fl||out?'warn':'ok'}">${s.siswa.length} siswa${fl?' · '+fl+' baris perlu dicek':' · siap'}${out?' · di luar semester ini':''}${old?' · foto lama, tidak dipakai':''}</span>`;
     const ph=imgs[s.id]?`style="background-image:url('${imgs[s.id]}')"`:'';
     return `<div class="card"><div class="ph" ${ph}>${imgs[s.id]?'':esc(s.bulan?BS[s.bulan-1]:'?')}</div><div class="bd"><b>${s.bulan?esc(BULAN[s.bulan-1]+' '+(s.tahun||'')):'Bulan belum diketahui'}</b>${st}<div class="row">${s.status==='ok'?`<button data-open="${s.id}">Periksa</button>`:''}${s.status==='err'&&blobs[s.id]?`<button data-retry="${s.id}">Coba lagi</button>`:''}<button data-del="${s.id}" ${s.status==='read'||s.status==='prep'?'disabled':''}>Hapus</button></div></div></div>`;
   }).join('');
-  const tot=scans.filter(s=>s.status==='ok').reduce((a,s)=>a+s.siswa.filter(r=>flagOf(r).length).length,0);
+  const tot=vis.reduce((a,s)=>a+s.siswa.filter(r=>flagOf(r).length).length,0);
   const b=$('#nBadge');b.hidden=!tot;b.textContent=tot;
-  const busyN=scans.filter(s=>['prep','wait','read'].includes(s.status)).length,errN=scans.filter(s=>s.status==='err').length,okN=scans.filter(s=>s.status==='ok').length;
-  const nb=$('#nextBar');nb.hidden=!scans.length;
+  const busyN=scans.filter(s=>['prep','wait','read'].includes(s.status)).length,errN=scans.filter(s=>s.status==='err').length,okN=vis.length;
+  const nb=$('#nextBar');nb.hidden=!(busyN||errN||okN);
   nb.innerHTML=busyN?`<b><span class="spin" style="border-top-color:var(--y)"></span> Membaca ${busyN} foto… layar dibuat tetap menyala</b>`:
-    okN?`<b>${new Set(scans.filter(s=>s.status==='ok'&&s.bulan).map(s=>s.bulan)).size} bulan terbaca${tot?', '+tot+' baris perlu dicek':', semua cocok'}${errN?', '+errN+' gagal':''}.</b>${errN?'<button data-go="retry">Coba lagi yang gagal</button>':''}${tot?'<button data-go="cek">Periksa</button>':''}<button data-go="rekap">Lihat rekap</button><button class="yel" data-go="xls">Unduh Excel</button>`:
+    okN?`<b>${have.size} bulan terbaca (${esc(viewLabel())})${tot?', '+tot+' baris perlu dicek':', semua cocok'}${errN?', '+errN+' gagal':''}.</b>${errN?'<button data-go="retry">Coba lagi yang gagal</button>':''}${tot?'<button data-go="cek">Periksa</button>':''}<button data-go="rekap">Lihat rekap</button><button class="yel" data-go="xls">Unduh Excel</button>`:
     errN?`<b>${errN} foto gagal dibaca.</b><button data-go="retry">Coba lagi</button>`:'';
   camStrip();
 }
 function renderReview(){
-  const ok=scans.filter(s=>s.status==='ok').sort((a,b)=>(a.bulan||99)-(b.bulan||99));
+  const ok=scans.filter(s=>s.status==='ok'&&(inView(s)||!s.bulan)).sort((a,b)=>months().indexOf(a.bulan)-months().indexOf(b.bulan));
   if(!ok.find(s=>s.id===cur))cur=ok[0]?ok[0].id:null;
-  $('#rvEmpty').hidden=!!cur;$('#rvBox').hidden=!cur;
+  $('#rvEmpty').textContent='Belum ada foto yang selesai dibaca untuk '+viewLabel()+'.';$('#rvEmpty').hidden=!!cur;$('#rvBox').hidden=!cur;
   $('#rvPick').innerHTML=ok.map(s=>{const f=s.siswa.filter(r=>flagOf(r).length).length;return `<button data-pick="${s.id}" class="${s.id===cur?'on':''}">${esc(s.bulan?BULAN[s.bulan-1]:'?')}${f?' · '+f+' cek':''}</button>`}).join('');
   if(!cur)return;
   const s=scans.find(x=>x.id===cur);
   $('#rvBulan').innerHTML='<option value="0">— pilih —</option>'+BULAN.map((b,k)=>`<option value="${k+1}" ${s.bulan===k+1?'selected':''}>${b}</option>`).join('');
-  $('#rvTahun').value=s.tahun||'';
+  $('#rvTahun').value=s.tahun||'';$('#rvKelas').value=kOf(s);
   $('#rvPhoto').className='photo'+(zoom?' zoom':'');
   $('#rvPhoto').innerHTML=imgs[s.id]?`<img alt="Foto absen" src="${imgs[s.id]}">`:'<div class="none">Foto tidak disimpan setelah halaman ditutup (hanya hasil bacanya). Unggah ulang foto bila ingin mencocokkan.</div>';
   $('#rvZoom').textContent=zoom?'Perkecil foto':'Perbesar foto';
@@ -585,11 +634,11 @@ function rvSum(s){const t=s.siswa.reduce((a,r)=>(a.s+=r.s,a.i+=r.i,a.l+=r.l,a),{
 
 function renderRekap(){
   const R=build();
-  $('#rkEmpty').hidden=R.used.length>0;$('#rkBox').hidden=!R.used.length;
+  $('#rkEmpty').textContent='Belum ada foto untuk '+viewLabel()+'. Scan fotonya di langkah 1, atau buka kelas/periode lain di Arsip.';$('#rkEmpty').hidden=R.used.length>0;$('#rkBox').hidden=!R.used.length;
   if(!R.used.length)return;
   $('#rkSort').value=S.sort;
-  $('#kTot').textContent=R.tot.J;$('#kS').textContent=R.tot.S;$('#kI').textContent=R.tot.I;$('#kL').textContent=R.tot.L;
-  $('#kSub').textContent=`${R.out.length} siswa · ${R.used.length} dari 6 bulan (${R.used.map(m=>BS[m-1]).join(', ')})`;
+  $('#kTitle').textContent='Total ketidakhadiran · '+viewLabel();$('#kTot').textContent=R.tot.J;$('#kS').textContent=R.tot.S;$('#kI').textContent=R.tot.I;$('#kL').textContent=R.tot.L;
+  $('#kSub').textContent=`${R.out.length} siswa · ${R.used.length} dari ${months().length} bulan (${R.used.map(m=>BS[m-1]).join(', ')})`;
   const mx=Math.max(1,...R.used.map(m=>R.per[m].s+R.per[m].i+R.per[m].l));
   $('#bMonth').innerHTML=R.used.map(m=>{const p=R.per[m],t=p.s+p.i+p.l;return `<div class="bar"><span>${BULAN[m-1]}</span><span class="tr"><i style="width:${p.s/mx*100}%;background:var(--s)"></i><i style="width:${p.i/mx*100}%;background:var(--i)"></i><i style="width:${p.l/mx*100}%;background:var(--l)"></i></span><span class="v num">${t}</span></div>`}).join('');
   const top=R.out.slice().sort((a,b)=>b.J-a.J).filter(o=>o.J>0).slice(0,5),tm=Math.max(1,...top.map(o=>o.J));
@@ -600,23 +649,41 @@ function renderRekap(){
   if(R.dup.length)w.push('Ada lebih dari satu foto untuk '+R.dup.map(m=>BULAN[m-1]).join(', ')+'. Yang dipakai foto terakhir; hapus yang tidak perlu.');
   const part=R.out.filter(o=>o.miss.length&&R.used.length>1);
   if(part.length)w.push(part.length+' siswa tidak ditemukan di semua bulan (sel bertanda –). Biasanya NIS atau nama terbaca berbeda; perbaiki di langkah 2 agar tergabung: '+part.slice(0,6).map(o=>o.nama+' ('+o.miss.map(m=>BS[m-1]).join(', ')+')').join('; ')+(part.length>6?'; …':''));
-  const fl=scans.filter(s=>s.status==='ok').reduce((a,s)=>a+s.siswa.filter(r=>flagOf(r).length).length,0);
+  const fl=scans.filter(s=>s.status==='ok'&&inView(s)).reduce((a,s)=>a+s.siswa.filter(r=>flagOf(r).length).length,0);
   if(fl)w.push(fl+' baris hasil baca masih perlu dicek di langkah 2.');
   $('#rkWarn').innerHTML=w.map(x=>`<div class="warnbox">${esc(x)}</div>`).join('');
-  $('#hari').innerHTML=R.used.map(m=>`<label>${BS[m-1]}<input type="number" min="0" inputmode="numeric" data-hari="${m}" value="${esc(S.hari[m]||'')}"></label>`).join('');
+  $('#hari').innerHTML=R.used.map(m=>`<label>${BS[m-1]}<input type="number" min="0" inputmode="numeric" data-hari="${m}" value="${esc(S.hari[S.ta+'-'+m]||'')}"></label>`).join('');
   const c=v=>v?v:'<span class="z">0</span>';
-  let h='<thead><tr><th rowspan="2">No</th><th rowspan="2">NIS</th><th rowspan="2" class="nm">Nama</th>'+R.used.map(m=>`<th colspan="3" class="sep">${BS[m-1]}</th>`).join('')+'<th colspan="4" class="sep">Semester</th>'+(R.pctOn?'<th rowspan="2" class="sep">% Hadir</th>':'')+'</tr><tr>'+R.used.map(()=>'<th class="sep">S</th><th>I</th><th>L</th>').join('')+'<th class="sep">S</th><th>I</th><th>L</th><th>Jml</th></tr></thead><tbody>';
-  h+=R.out.map((o,k)=>`<tr><td>${k+1}</td><td>${esc(o.nis)}</td><td class="nm">${esc(o.nama)}</td>`+R.used.map(m=>{const v=o.m[m];return v?`<td class="sep ${v.s?'cs':''}">${c(v.s)}</td><td class="${v.i?'ci':''}">${c(v.i)}</td><td class="${v.l?'cl':''}">${c(v.l)}</td>`:'<td class="sep mut">–</td><td class="mut">–</td><td class="mut">–</td>'}).join('')+`<td class="sep tot cs">${c(o.S)}</td><td class="tot ci">${c(o.I)}</td><td class="tot cl">${c(o.L)}</td><td class="tot">${o.J}</td>`+(R.pctOn?`<td class="sep">${o.p.toFixed(1)}%</td>`:'')+'</tr>').join('');
-  h+='</tbody><tfoot><tr><td></td><td></td><td class="nm">Jumlah</td>'+R.used.map(m=>`<td class="sep">${R.per[m].s}</td><td>${R.per[m].i}</td><td>${R.per[m].l}</td>`).join('')+`<td class="sep">${R.tot.S}</td><td>${R.tot.I}</td><td>${R.tot.L}</td><td>${R.tot.J}</td>`+(R.pctOn?'<td class="sep"></td>':'')+'</tr></tfoot>';
+  let h='<thead><tr><th rowspan="2">No</th><th rowspan="2">NIS</th><th rowspan="2" class="nm">Nama</th>'+R.used.map(m=>`<th colspan="3" class="sep">${BS[m-1]}</th>`).join('')+(R.yr?'<th colspan="2" class="sep">Jumlah</th>':'')+`<th colspan="4" class="sep">${R.yr?'Setahun':'Semester'}</th>`+(R.pctOn?'<th rowspan="2" class="sep">% Hadir</th>':'')+'</tr><tr>'+R.used.map(()=>'<th class="sep">S</th><th>I</th><th>L</th>').join('')+(R.yr?'<th class="sep">Ganjil</th><th>Genap</th>':'')+'<th class="sep">S</th><th>I</th><th>L</th><th>Jml</th></tr></thead><tbody>';
+  h+=R.out.map((o,k)=>`<tr><td>${k+1}</td><td>${esc(o.nis)}</td><td class="nm">${esc(o.nama)}</td>`+R.used.map(m=>{const v=o.m[m];return v?`<td class="sep ${v.s?'cs':''}">${c(v.s)}</td><td class="${v.i?'ci':''}">${c(v.i)}</td><td class="${v.l?'cl':''}">${c(v.l)}</td>`:'<td class="sep mut">–</td><td class="mut">–</td><td class="mut">–</td>'}).join('')+(R.yr?`<td class="sep">${o.G}</td><td>${o.E}</td>`:'')+`<td class="sep tot cs">${c(o.S)}</td><td class="tot ci">${c(o.I)}</td><td class="tot cl">${c(o.L)}</td><td class="tot">${o.J}</td>`+(R.pctOn?`<td class="sep">${o.p.toFixed(1)}%</td>`:'')+'</tr>').join('');
+  h+='</tbody><tfoot><tr><td></td><td></td><td class="nm">Jumlah</td>'+R.used.map(m=>`<td class="sep">${R.per[m].s}</td><td>${R.per[m].i}</td><td>${R.per[m].l}</td>`).join('')+(R.yr?`<td class="sep">${R.tot.G}</td><td>${R.tot.E}</td>`:'')+`<td class="sep">${R.tot.S}</td><td>${R.tot.I}</td><td>${R.tot.L}</td><td>${R.tot.J}</td>`+(R.pctOn?'<td class="sep"></td>':'')+'</tr></tfoot>';
   $('#rk').innerHTML=h;
 }
 function renderSet(){
-  $('#sSekolah').value=S.sekolah;$('#sKelas').value=S.kelas;$('#sWali').value=S.wali;$('#sSmt').value=S.smt;$('#sTa').value=S.ta;$('#sTier').value=S.tier;$('#sKey').value=S.gkey;$('#sModel').value=S.gmodel;
+  $('#sSekolah').value=S.sekolah;$('#sWali').value=S.walis[S.kelas]||'';$('#sWaliL').textContent='Wali kelas'+(S.kelas?' '+S.kelas:'');$('#sTier').value=S.tier;$('#sKey').value=S.gkey;$('#sModel').value=S.gmodel;
   $('#boxClaude').hidden=api.mode!=='claude';$('#boxGemini').hidden=api.mode!=='gemini';
   $('#storeNote').textContent=api.db&&api.uid?'Hasil baca tersimpan di akun Claude Anda (hanya Anda yang bisa melihat). Foto tidak disimpan.':'Hasil baca tersimpan di browser perangkat ini. Foto tidak disimpan. Unduh cadangan sebelum ganti perangkat atau menghapus data browser.';
   $('#printBtn').hidden=api.mode!=='gemini';
 }
-function renderAll(){camButtons();head();renderScan();renderReview();renderRekap();renderSet()}
+function renderBar(){
+  const ks=[...new Set([...scans.map(kOf),...Object.keys(S.walis),S.kelas||''].filter(Boolean))].sort();
+  $('#kelasList').innerHTML=ks.map(k=>`<option value="${esc(k)}">`).join('');
+  if(document.activeElement!==$('#pKelas'))$('#pKelas').value=S.kelas||'';
+  const tas=new Set([S.ta,TODAY_TA,taOf(7,+TODAY_TA.slice(5))]);for(const s of scans)if(s.bulan&&s.tahun)tas.add(taOf(s.bulan,s.tahun));
+  $('#pTa').innerHTML=[...tas].sort().reverse().map(t=>`<option ${t===S.ta?'selected':''}>${esc(t)}</option>`).join('');
+  document.querySelectorAll('#pSmt button').forEach(b=>b.classList.toggle('on',b.dataset.smt===S.smt));
+}
+function renderArsip(){
+  const g={};
+  for(const s of scans){if(s.status!=='ok'||!s.bulan||!s.tahun)continue;const ta=taOf(s.bulan,s.tahun),k=kOf(s)+'|'+ta;(g[k]=g[k]||{kelas:kOf(s),ta,m:new Set(),n:0}).m.add(s.bulan);g[k].n++}
+  const L=Object.values(g).sort((a,b)=>b.ta.localeCompare(a.ta)||a.kelas.localeCompare(b.kelas));
+  $('#arcEmpty').hidden=L.length>0;
+  $('#arc').innerHTML=L.map(x=>{const cur=x.kelas===(S.kelas||'').trim()&&x.ta===S.ta;const gj=[7,8,9,10,11,12].filter(m=>x.m.has(m)).length,gp=[1,2,3,4,5,6].filter(m=>x.m.has(m)).length;
+    const a=`data-k="${esc(x.kelas)}" data-ta="${esc(x.ta)}"`;
+    return `<div><h3>${x.kelas?'Kelas '+esc(x.kelas):'Tanpa nama kelas'} · ${esc(x.ta)}</h3><div class="ms">${[7,8,9,10,11,12,0,1,2,3,4,5,6].map(m=>m?`<span class="${x.m.has(m)?'on':''}">${BS[m-1]}</span>`:'<i></i>').join('')}</div><div class="bt"><button ${a} data-s="ganjil" class="${cur&&S.smt==='ganjil'?'on':''}">Ganjil ${gj}/6</button><button ${a} data-s="genap" class="${cur&&S.smt==='genap'?'on':''}">Genap ${gp}/6</button><button ${a} data-s="tahun" class="${cur&&S.smt==='tahun'?'on':''}">Setahun</button></div></div>`}).join('');
+}
+function setView(k,ta,smt){if(k!=null)S.kelas=k;if(ta)S.ta=ta;if(smt)S.smt=smt;cur=null;saveSet();renderAll()}
+function renderAll(){camButtons();renderBar();renderArsip();head();renderScan();renderReview();renderRekap();renderSet()}
 
 /* ---------- export ---------- */
 function loadXLSX(){return window.XLSX?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=res;s.onerror=()=>rej(new Error('Pustaka Excel gagal dimuat'));document.head.append(s)})}
@@ -627,11 +694,13 @@ async function saveFile(name,data){
 }
 function aoaRekap(R){
   const pc=R.pctOn;
-  const a=[['REKAP ABSENSI SISWA SEMESTER '+(S.smt==='genap'?'GENAP':'GANJIL')+(S.ta?' TAHUN AJARAN '+S.ta:'')],[S.sekolah+(S.kelas?' — Kelas '+S.kelas:'')+(S.wali?' — Wali kelas: '+S.wali:'')],[]];
-  a.push(['No','NIS','Nama',...R.used.flatMap(m=>[BULAN[m-1],'','']),'Total Semester','','','',...(pc?['% Hadir']:[])]);
-  a.push(['','','',...R.used.flatMap(()=>['S','I','L']),'S','I','L','Jumlah',...(pc?['']:[])]);
-  R.out.forEach((o,k)=>a.push([k+1,o.nis,o.nama,...R.used.flatMap(m=>o.m[m]?[o.m[m].s,o.m[m].i,o.m[m].l]:['-','-','-']),o.S,o.I,o.L,o.J,...(pc?[+o.p.toFixed(1)]:[])]));
-  a.push(['','','JUMLAH',...R.used.flatMap(m=>[R.per[m].s,R.per[m].i,R.per[m].l]),R.tot.S,R.tot.I,R.tot.L,R.tot.J,...(pc?['']:[])]);
+  const wl=S.walis[S.kelas]||'';
+  const a=[['REKAP ABSENSI SISWA '+(S.smt==='tahun'?'':'SEMESTER '+(S.smt==='genap'?'GENAP ':'GANJIL '))+'TAHUN AJARAN '+S.ta],[S.sekolah+(S.kelas?' — Kelas '+S.kelas:'')+(wl?' — Wali kelas: '+wl:'')],[]];
+  const Y=R.yr;
+  a.push(['No','NIS','Nama',...R.used.flatMap(m=>[BULAN[m-1],'','']),...(Y?['Jumlah','']:[]),Y?'Total Setahun':'Total Semester','','','',...(pc?['% Hadir']:[])]);
+  a.push(['','','',...R.used.flatMap(()=>['S','I','L']),...(Y?['Ganjil','Genap']:[]),'S','I','L','Jumlah',...(pc?['']:[])]);
+  R.out.forEach((o,k)=>a.push([k+1,o.nis,o.nama,...R.used.flatMap(m=>o.m[m]?[o.m[m].s,o.m[m].i,o.m[m].l]:['-','-','-']),...(Y?[o.G,o.E]:[]),o.S,o.I,o.L,o.J,...(pc?[+o.p.toFixed(1)]:[])]));
+  a.push(['','','JUMLAH',...R.used.flatMap(m=>[R.per[m].s,R.per[m].i,R.per[m].l]),...(Y?[R.tot.G,R.tot.E]:[]),R.tot.S,R.tot.I,R.tot.L,R.tot.J,...(pc?['']:[])]);
   a.push([]);a.push(['Keterangan: S = Sakit, I = Ijin, L = Lain-lain'+(pc?'; % Hadir dihitung dari '+R.hari+' hari efektif':'')]);
   return a;
 }
@@ -641,15 +710,15 @@ async function exportXlsx(){
   try{
     await loadXLSX();const X=window.XLSX;const wb=X.utils.book_new();
     const a=aoaRekap(R);const ws=X.utils.aoa_to_sheet(a);
-    const nc=3+R.used.length*3+4+(R.pctOn?1:0);
-    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:nc-1}},{s:{r:1,c:0},e:{r:1,c:nc-1}},...R.used.map((m,k)=>({s:{r:3,c:3+k*3},e:{r:3,c:5+k*3}})),{s:{r:3,c:3+R.used.length*3},e:{r:3,c:6+R.used.length*3}},{s:{r:3,c:0},e:{r:4,c:0}},{s:{r:3,c:1},e:{r:4,c:1}},{s:{r:3,c:2},e:{r:4,c:2}}];
+    const yx=R.yr?2:0,u3=3+R.used.length*3;const nc=u3+yx+4+(R.pctOn?1:0);
+    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:nc-1}},{s:{r:1,c:0},e:{r:1,c:nc-1}},...R.used.map((m,k)=>({s:{r:3,c:3+k*3},e:{r:3,c:5+k*3}})),...(R.yr?[{s:{r:3,c:u3},e:{r:3,c:u3+1}}]:[]),{s:{r:3,c:u3+yx},e:{r:3,c:u3+yx+3}},{s:{r:3,c:0},e:{r:4,c:0}},{s:{r:3,c:1},e:{r:4,c:1}},{s:{r:3,c:2},e:{r:4,c:2}}];
     ws['!cols']=[{wch:4},{wch:8},{wch:32},...Array(nc-3).fill({wch:5})];
     X.utils.book_append_sheet(wb,ws,'Rekap Semester');
     for(const m of R.used){const s=R.byM[m];const d=[['Hasil baca foto '+BULAN[m-1]+' '+(s.tahun||'')],[],['No','NIS','Nama','Sakit','Ijin','Lain-lain','Jumlah tertulis','Catatan']];
       s.siswa.forEach(r=>d.push([r.no,r.nis,r.nama,r.s,r.i,r.l,r.j==null?'':r.j,flagOf(r).join('; ')]));
       const w2=X.utils.aoa_to_sheet(d);w2['!cols']=[{wch:4},{wch:8},{wch:32},{wch:6},{wch:6},{wch:9},{wch:9},{wch:30}];X.utils.book_append_sheet(wb,w2,BULAN[m-1])}
     const buf=X.write(wb,{bookType:'xlsx',type:'array'});
-    const fn=('Rekap Absen '+(S.kelas?S.kelas+' ':'')+'Semester '+(S.smt==='genap'?'Genap':'Ganjil')+' '+(S.ta||'')).replace(/[^\p{L}\p{N} ._-]/gu,'-').replace(/\s+/g,' ').trim()+'.xlsx';
+    const fn=('Rekap Absen '+(S.kelas?S.kelas+' ':'')+perLabel()).replace(/[^\p{L}\p{N} ._-]/gu,'-').replace(/\s+/g,' ').trim()+'.xlsx';
     await saveFile(fn,new Blob([buf]));
   }catch(e){toast(e.message||'Gagal membuat Excel')}
   b.disabled=false;b.textContent='Unduh Excel';
@@ -657,7 +726,7 @@ async function exportXlsx(){
 
 /* ---------- events ---------- */
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)tab(b.dataset.tab)});
-function tab(t){document.querySelectorAll('nav [data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));for(const x of ['scan','cek','rekap','set'])$('#t-'+x).hidden=x!==t;if(t==='rekap')renderRekap();if(t==='cek')renderReview();window.scrollTo(0,0)}
+function tab(t){document.querySelectorAll('nav [data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));for(const x of ['scan','cek','rekap','arsip','set'])$('#t-'+x).hidden=x!==t;$('#pbar').hidden=t==='set'||t==='arsip';if(t==='rekap')renderRekap();if(t==='cek')renderReview();if(t==='arsip')renderArsip();window.scrollTo(0,0)}
 const onPick=e=>{const f=[...e.target.files];e.target.value='';if(!f.length||!readyToRead())return;addFiles(f)};
 $('#file').addEventListener('change',onPick);$('#fileCam').addEventListener('change',onPick);
 $('#camBtn').addEventListener('click',openCam);$('#camSh').addEventListener('click',snap);
@@ -675,8 +744,8 @@ $('#cards').addEventListener('click',async e=>{
 });
 $('#rvPick').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(b){cur=b.dataset.pick;renderReview()}});
 const curScan=()=>scans.find(x=>x.id===cur);
-$('#rvBulan').addEventListener('change',e=>{const s=curScan();s.bulan=+e.target.value;persist(s);renderReview();renderScan()});
-$('#rvTahun').addEventListener('change',e=>{const s=curScan();s.tahun=+e.target.value||0;persist(s);renderScan()});
+$('#rvBulan').addEventListener('change',e=>{const s=curScan();s.bulan=+e.target.value;if(s.bulan&&!s.tahun)s.tahun=inferYear(s.bulan);persist(s);renderAll()});
+$('#rvTahun').addEventListener('change',e=>{const s=curScan();s.tahun=+e.target.value||0;persist(s);renderAll()});
 $('#rvZoom').addEventListener('click',()=>{zoom=!zoom;$('#rvPhoto').classList.toggle('zoom',zoom);$('#rvZoom').textContent=zoom?'Perkecil foto':'Perbesar foto'});
 $('#rvAdd').addEventListener('click',()=>{const s=curScan();s.siswa.push({no:(s.siswa.length?Math.max(...s.siswa.map(r=>r.no)):0)+1,nis:'',nama:'',s:0,i:0,l:0,j:null,ragu:false});persist(s);renderReview()});
 $('#rvRedo').addEventListener('click',()=>{const s=curScan();if(!blobs[s.id])return;s.status='wait';tab('scan');run()});
@@ -688,21 +757,28 @@ $('#rvBody').addEventListener('click',e=>{const s=curScan();const ok=e.target.cl
   if(ok){const r=s.siswa[+ok.dataset.okrow];r.ragu=false;r.j=sum(r);persist(s);renderReview();renderScan()}
   if(dl){s.siswa.splice(+dl.dataset.delrow,1);persist(s);renderReview();renderScan()}});
 $('#rkSort').addEventListener('change',e=>{S.sort=e.target.value;saveSet();renderRekap()});
-$('#hari').addEventListener('change',e=>{const m=e.target.dataset.hari;if(!m)return;S.hari[m]=Math.max(0,parseInt(e.target.value,10)||0);saveSet();renderRekap()});
+$('#hari').addEventListener('change',e=>{const m=e.target.dataset.hari;if(!m)return;S.hari[S.ta+'-'+m]=Math.max(0,parseInt(e.target.value,10)||0);saveSet();renderRekap()});
 $('#xlsBtn').addEventListener('click',exportXlsx);
 $('#printBtn').addEventListener('click',()=>{try{window.print()}catch(e){}});
 $('#copyBtn').addEventListener('click',async()=>{const R=build();const t=aoaRekap(R).map(r=>r.join('\t')).join('\n');try{await navigator.clipboard.writeText(t);toast('Tabel disalin. Tempel di Excel atau Google Sheets.')}catch(e){toast('Tidak bisa menyalin di tampilan ini')}});
-for(const [id,k] of [['sSekolah','sekolah'],['sKelas','kelas'],['sWali','wali'],['sSmt','smt'],['sTa','ta'],['sTier','tier'],['sKey','gkey'],['sModel','gmodel']])
-  $('#'+id).addEventListener('change',e=>{S[k]=e.target.value.trim();saveSet();if(k==='smt'){renderScan();renderRekap()}});
+$('#sWali').addEventListener('change',e=>{S.walis[S.kelas||'']=e.target.value.trim();saveSet()});
+$('#pKelas').addEventListener('change',e=>setView(e.target.value.trim()));
+$('#pTa').addEventListener('change',e=>setView(null,e.target.value));
+$('#pSmt').addEventListener('click',e=>{const b=e.target.closest('[data-smt]');if(b)setView(null,null,b.dataset.smt)});
+$('#arc').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b){setView(b.dataset.k,b.dataset.ta,b.dataset.s);tab('rekap')}});
+$('#oNote').addEventListener('click',e=>{if(e.target.closest('[data-go]'))tab('arsip')});
+$('#rvKelas').addEventListener('change',e=>{const s=curScan();s.kelas=e.target.value.trim();persist(s);if(!inView(s))toast('Dipindah ke kelas '+(s.kelas||'tanpa nama')+'. Lihat di Arsip.');renderAll()});
+for(const [id,k] of [['sSekolah','sekolah'],['sTier','tier'],['sKey','gkey'],['sModel','gmodel']])
+  $('#'+id).addEventListener('change',e=>{S[k]=e.target.value.trim();saveSet()});
 $('#mLoad').addEventListener('click',async()=>{const m=$('#mMsg');S.gkey=$('#sKey').value.trim();saveSet();if(!S.gkey){m.textContent='Isi API key dulu.';return}
   m.textContent='Memeriksa…';try{const ms=await listModels();$('#models').innerHTML=ms.map(x=>`<option value="${esc(x)}">`).join('');if(!S.gmodel){S.gmodel=await pickModel();$('#sModel').value=S.gmodel;saveSet()}m.textContent='Key valid. '+ms.length+' model tersedia. Dipakai: '+S.gmodel}catch(e){m.textContent='Gagal: '+(e.message||e)}});
-$('#bkOut').addEventListener('click',()=>{const d=JSON.stringify({app:'rekap-absen',v:1,setelan:{sekolah:S.sekolah,kelas:S.kelas,wali:S.wali,smt:S.smt,ta:S.ta,hari:S.hari},scans:scans.filter(s=>s.status==='ok').map(clean)},null,1);saveFile(('Cadangan rekap absen '+(S.kelas||'')).replace(/[^\p{L}\p{N} ._-]/gu,'-').trim()+'.json',d)});
+$('#bkOut').addEventListener('click',()=>{const d=JSON.stringify({app:'rekap-absen',v:1,setelan:{sekolah:S.sekolah,kelas:S.kelas,walis:S.walis,smt:S.smt,ta:S.ta,hari:S.hari},scans:scans.filter(s=>s.status==='ok').map(clean)},null,1);saveFile(('Cadangan rekap absen '+(S.kelas||'')).replace(/[^\p{L}\p{N} ._-]/gu,'-').trim()+'.json',d)});
 $('#bkIn').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const j=JSON.parse(await f.text());if(!Array.isArray(j.scans))throw new Error('Format tidak dikenal');
-    if(j.setelan)Object.assign(S,j.setelan);saveSet();let n=0;
-    for(const s of j.scans){if(!s||!s.id||!Array.isArray(s.siswa))continue;const x={id:String(s.id).replace(/[^\w-]/g,''),bulan:+s.bulan||0,tahun:+s.tahun||0,nama:String(s.nama||''),created:+s.created||Date.now(),by:String(s.by||''),status:'ok',siswa:s.siswa.map(r=>({no:+r.no||0,nis:String(r.nis||''),nama:String(r.nama||''),s:+r.s||0,i:+r.i||0,l:+r.l||0,j:r.j==null?null:+r.j,ragu:!!r.ragu}))};
+    if(j.setelan){const t=j.setelan;Object.assign(S,{sekolah:t.sekolah||S.sekolah,kelas:t.kelas||S.kelas,smt:t.smt||S.smt,ta:t.ta||S.ta});Object.assign(S.walis,t.walis||{});Object.assign(S.hari,t.hari||{})}saveSet();let n=0;
+    for(const s of j.scans){if(!s||!s.id||!Array.isArray(s.siswa))continue;const x={id:String(s.id).replace(/[^\w-]/g,''),kelas:String(s.kelas==null?(S.kelas||''):s.kelas).trim(),bulan:+s.bulan||0,tahun:+s.tahun||0,nama:String(s.nama||''),created:+s.created||Date.now(),by:String(s.by||''),status:'ok',siswa:s.siswa.map(r=>({no:+r.no||0,nis:String(r.nis||''),nama:String(r.nama||''),s:+r.s||0,i:+r.i||0,l:+r.l||0,j:r.j==null?null:+r.j,ragu:!!r.ragu}))};
       scans=scans.filter(y=>y.id!==x.id);scans.push(x);persist(x);n++}
-    renderAll();toast(n+' bulan dipulihkan')}catch(err){toast('Gagal memulihkan: '+err.message)}});
+    renderAll();toast(n+' foto dipulihkan')}catch(err){toast('Gagal memulihkan: '+err.message)}});
 $('#wipe').addEventListener('click',async e=>{const b=e.currentTarget;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tekan sekali lagi untuk menghapus';setTimeout(()=>{b.dataset.sure='';b.textContent='Hapus semua data'},4000);return}
   const ids=scans.map(s=>s.id);scans=[];for(const id of ids){await removeStored(id)}LS.set('rekapAbsen.scans',[]);b.dataset.sure='';b.textContent='Hapus semua data';renderAll();toast('Semua data dihapus')});
 

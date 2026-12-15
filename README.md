@@ -1,6 +1,6 @@
-# Rekap Absen Semester
+# Rekap Absensi Siswa
 
-Aplikasi web untuk merekap absensi siswa satu semester dari foto lembar daftar hadir bulanan.
+Aplikasi web untuk merekap absensi siswa per semester (ganjil/genap) atau setahun, untuk banyak kelas dan tahun ajaran, dari foto lembar daftar hadir bulanan.
 Foto dibaca dengan Gemini API (kolom NIS, Nama, Sakit, Ijin, Lain-lain, Jumlah), hasilnya bisa diperiksa dan diedit, lalu digabung menjadi rekap semester dan diunduh ke Excel.
 
 ## Cara pakai
@@ -19,3 +19,9 @@ API key dan hasil baca hanya disimpan di browser perangkat Anda (localStorage).
 - Bulan terdeteksi otomatis; foto ganda untuk bulan yang sama → foto terbaru yang dipakai.
 - Bar "langkah berikutnya": Periksa / Lihat rekap / Unduh Excel sekali tekan.
 - Bisa dipasang di layar utama iPhone: Safari → Bagikan → **Tambahkan ke Layar Utama**.
+
+## Banyak kelas & tahun ajaran
+- Pilih **Kelas** di bagian atas sebelum memotret; foto disimpan di kelas itu.
+- Semester dan tahun ajaran dikenali otomatis dari tulisan "Bulan / Tahun" (Juli–Desember = Ganjil, Januari–Juni = Genap).
+- Periode **Ganjil**, **Genap**, atau **Setahun** (12 bulan, dengan subtotal per semester).
+- Tab **Arsip** berisi semua kelas dan tahun ajaran yang pernah discan.
