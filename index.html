@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rekap Absen Semester</title>
+<meta name="claude:search" content="Aplikasi rekap absensi siswa dari foto lembar daftar hadir. Guru memotret atau mengunggah foto absen bulanan, aplikasi membaca kolom Sakit, Ijin dan Lain-lain dengan AI, lalu menggabungkan semua bulan menjadi laporan satu semester yang bisa diekspor ke Excel. Tampilan putih bersih dengan angka utama di blok kuning, mirip alat OCR presensi atau rekap kehadiran.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef1f4);--mut:light-dark(#5b6670,#9aa6b2);--line:light-dark(#e2e6ea,#28323c);--card:light-dark(#f3f5f7,#18212a);--y:#ffd84a;--s:light-dark(#2563a8,#7fb2e8);--i:light-dark(#0b6b70,#5fd0d4);--l:light-dark(#c2410c,#ff9a66);--bad:light-dark(#b42318,#ff8a80);--warn:light-dark(#fff6d1,#3a3313)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:72px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+h1,h2,h3{line-height:1.1;margin:0}h2{font-size:clamp(24px,4vw,32px);font-weight:800}h3{font-size:18px}
+.mut{color:var(--mut)}.small{font-size:14px}
+button,.btn{font:inherit;font-weight:700;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+button:focus-visible,input:focus-visible,select:focus-visible,label:focus-within{outline:3px solid var(--s);outline-offset:2px}
+.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}.yel{background:var(--y);color:#101418;border-color:var(--y)}
+input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 10px;width:100%}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--ink);color:var(--bg);padding:22px 0 18px}
+header h1{font-size:clamp(30px,6vw,48px);font-weight:800;letter-spacing:-.02em}
+header .sub{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:8px;opacity:.85}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700;padding:4px 10px;border-radius:99px;background:var(--y);color:#101418}
+.chip.off{background:transparent;color:inherit;border:1px solid currentColor}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:4px;overflow-x:auto}
+nav button{border:0;background:none;border-radius:0;border-bottom:3px solid transparent;flex:none;color:var(--mut)}
+nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--y)}
+nav .badge{background:var(--bad);color:#fff;border-radius:99px;font-size:12px;padding:0 7px;line-height:20px}
+main section{padding:24px 0 48px}
+main section[hidden]{display:none}
+</style>
+<header>
+  <div class="wrap">
+    <h1>Rekap Absen Semester</h1>
+    <div class="sub"><span id="hSchool">SMK YPE Cilacap</span><span id="hSmt"></span><span id="hEngine" class="chip off">Menyiapkan pembaca…</span></div>
+  </div>
+</header>
+<nav><div class="wrap" role="tablist">
+  <button data-tab="scan" aria-selected="true">1. Scan foto</button>
+  <button data-tab="cek" aria-selected="false">2. Periksa <span id="nBadge" class="badge" hidden></span></button>
+  <button data-tab="rekap" aria-selected="false">3. Rekap semester</button>
+  <button data-tab="set" aria-selected="false">Pengaturan</button>
+</div></nav>
+
+<main>
+<!-- SCAN -->
+<style>
+.drop{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:center;border:2px dashed var(--line);border-radius:16px;padding:24px;background:var(--card);cursor:pointer;position:relative}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;min-height:0}
+.drop h2{margin-bottom:6px}
+.drop svg{width:clamp(90px,18vw,170px);height:auto}
+@media(max-width:560px){.drop{grid-template-columns:1fr}.drop svg{display:none}}
+.months{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 8px}
+.months span{padding:6px 12px;border-radius:8px;border:1px solid var(--line);font-weight:700;font-size:14px;color:var(--mut)}
+.months span.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px;margin-top:16px}
+.card{border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;background:var(--bg)}
+.card .ph{height:120px;background:var(--card) center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:28px;color:var(--mut)}
+.card .bd{padding:12px;display:flex;flex-direction:column;gap:4px;flex:1}
+.card .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:8px}
+.card .row button{flex:1;min-height:40px;padding:0 10px;font-size:14px}
+.st{font-size:14px;font-weight:700}.st.err{color:var(--bad)}.st.ok{color:var(--i)}.st.warn{color:var(--l)}
+.spin{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;display:inline-block;animation:sp 1s linear infinite;vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.empty{padding:28px 0;color:var(--mut)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-top:20px}
+.steps div{border-top:3px solid var(--ink);padding-top:10px}
+.steps b{display:block}
+</style>
+<section id="t-scan">
+  <div class="wrap">
+    <label class="drop">
+      <input id="file" type="file" accept="image/*" multiple aria-label="Pilih foto absen">
+      <div>
+        <h2>Ambil atau pilih foto absen</h2>
+        <p class="mut" style="margin:0">Satu foto untuk satu bulan. Pastikan kolom <b>No, NIS, Nama</b> dan kolom <b>Sakit, Ijin, Lain-lain, Jumlah</b> ikut terfoto dan tulisannya terbaca. Boleh pilih banyak foto sekaligus.</p>
+        <p style="margin:14px 0 0"><span class="btn yel">+ Tambah foto</span></p>
+      </div>
+      <svg viewBox="0 0 160 190" aria-hidden="true"><rect x="8" y="8" width="144" height="174" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/><g stroke="var(--line)" stroke-width="2"><line x1="20" y1="44" x2="140" y2="44"/><line x1="20" y1="62" x2="140" y2="62"/><line x1="20" y1="80" x2="140" y2="80"/><line x1="20" y1="98" x2="140" y2="98"/><line x1="20" y1="116" x2="140" y2="116"/><line x1="20" y1="134" x2="140" y2="134"/><line x1="20" y1="152" x2="140" y2="152"/><line x1="98" y1="30" x2="98" y2="166"/></g><rect x="20" y="20" width="60" height="10" rx="3" fill="var(--ink)"/><g fill="var(--ink)" font-family="Manrope" font-weight="800" font-size="12"><text x="104" y="57">2</text><text x="122" y="93">1</text><text x="104" y="129">3</text></g><rect x="100" y="66" width="44" height="14" fill="#ffd84a" opacity=".85"/><path d="M0 0" /></svg>
+    </label>
+
+    <div class="months" id="mStrip"></div>
+    <p class="small mut" id="mNote" style="margin:0"></p>
+
+    <div id="cards" class="cards"></div>
+    <div id="emptyScan" class="empty">
+      <div class="steps">
+        <div><b>1. Foto tiap bulan</b>Juli sampai Desember (semester ganjil) atau Januari sampai Juni (semester genap).</div>
+        <div><b>2. Periksa hasil baca</b>Baris yang angkanya tidak cocok dengan kolom Jumlah ditandai kuning.</div>
+        <div><b>3. Ambil rekap</b>Total Sakit, Ijin dan Lain-lain per siswa satu semester, siap diunduh ke Excel.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PERIKSA -->
+<style>
+.rvTop{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:16px}
+.rvTop label{display:flex;flex-direction:column;font-size:14px;font-weight:700;gap:4px}
+.rvGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:20px;align-items:start}
+@media(max-width:900px){.rvGrid{grid-template-columns:1fr}}
+.photo{border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:70vh;background:var(--card)}
+.photo img{display:block;width:100%}
+.photo.zoom img{width:260%}
+.photo .none{padding:24px;color:var(--mut)}
+table.ed{border-collapse:collapse;width:100%}
+table.ed th{font-size:13px;text-align:left;color:var(--mut);padding:6px 4px;border-bottom:2px solid var(--ink);white-space:nowrap}
+table.ed td{padding:3px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
+table.ed input{min-height:38px;padding:0 6px}
+table.ed input.n{width:3.4em;text-align:center}
+table.ed input.nis{width:5.4em}
+table.ed input.nm{min-width:8.5em}
+table.ed tr.warn td{background:var(--warn)}
+table.ed td.f{font-size:12px;font-weight:700;color:var(--l);min-width:7em}
+table.ed td.f button{min-height:32px;padding:0 8px;font-size:12px}
+table.ed .x{min-height:36px;padding:0 10px;color:var(--bad)}
+.rvSum{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0 0 10px;font-weight:700}
+.picker{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:16px}
+.picker button{flex:none}
+.picker button.on{background:var(--ink);color:var(--bg)}
+</style>
+<section id="t-cek" hidden>
+  <div class="wrap">
+    <div class="picker" id="rvPick"></div>
+    <div id="rvEmpty" class="empty">Belum ada foto yang selesai dibaca. Tambahkan foto di langkah 1.</div>
+    <div id="rvBox" hidden>
+      <div class="rvTop">
+        <label>Bulan<select id="rvBulan"></select></label>
+        <label>Tahun<input id="rvTahun" type="number" inputmode="numeric" style="width:6.5em"></label>
+        <button id="rvZoom">Perbesar foto</button>
+        <button id="rvAdd">+ Baris</button>
+        <button id="rvRedo">Baca ulang</button>
+      </div>
+      <div class="rvGrid">
+        <div class="photo" id="rvPhoto"></div>
+        <div>
+          <div class="rvSum" id="rvSum"></div>
+          <div class="scroll"><table class="ed"><thead><tr><th>No</th><th>NIS</th><th>Nama</th><th style="color:var(--s)">S</th><th style="color:var(--i)">I</th><th style="color:var(--l)">L</th><th>Jml<br>tertulis</th><th>Catatan</th><th></th></tr></thead><tbody id="rvBody"></tbody></table></div>
+          <p class="small mut">Perubahan tersimpan otomatis. Baris kuning: jumlah S+I+L tidak sama dengan kolom Jumlah di kertas, atau pembaca ragu. Cocokkan dengan foto, perbaiki angkanya, lalu tekan <b>OK</b>.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- REKAP -->
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:20px;margin-bottom:28px}
+@media(max-width:800px){.hero{grid-template-columns:1fr}}
+.slab{background:var(--y);color:#101418;border-radius:16px;padding:22px}
+.slab .big{font-size:clamp(56px,10vw,88px);font-weight:800;line-height:1;letter-spacing:-.03em}
+.slab .parts{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px;font-weight:700}
+.slab .parts b{font-size:26px;display:block;line-height:1.1}
+.bars h3{margin-bottom:10px}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 2.6em;gap:10px;align-items:center;font-size:14px;margin-bottom:8px}
+.bar .tr{display:flex;height:18px;border-radius:4px;overflow:hidden;background:var(--card)}
+.bar .tr i{display:block;height:100%}
+.bar .v{text-align:right;font-weight:800}
+.lg{display:flex;gap:14px;font-size:13px;font-weight:700;margin:4px 0 12px;flex-wrap:wrap}
+.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:8px 0 14px}
+.tools label{display:flex;flex-direction:column;font-size:14px;font-weight:700;gap:4px}
+.hari{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 16px}
+.hari label{display:flex;flex-direction:column;font-size:13px;font-weight:700;gap:2px;width:5.6em}
+table.rk{border-collapse:collapse;width:100%;font-size:14px}
+table.rk th,table.rk td{padding:6px 7px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+table.rk th{font-size:12px;color:var(--mut)}
+table.rk thead tr:first-child th{color:var(--ink);font-size:13px;border-bottom:0}
+table.rk thead tr:last-child th{border-bottom:2px solid var(--ink)}
+table.rk td.nm,table.rk th.nm{text-align:left;white-space:normal;min-width:11em}
+table.rk .z{color:var(--line)}
+table.rk .cs{color:var(--s);font-weight:800}.rk .ci{color:var(--i);font-weight:800}.rk .cl{color:var(--l);font-weight:800}
+table.rk .sep{border-left:2px solid var(--line)}
+table.rk td.tot{font-weight:800;background:var(--card)}
+table.rk tfoot td{font-weight:800;border-top:2px solid var(--ink)}
+.warnbox{border-left:4px solid var(--l);background:var(--warn);padding:10px 14px;border-radius:6px;margin:0 0 16px;font-size:14px}
+</style>
+<section id="t-rekap" hidden>
+  <div class="wrap">
+    <div id="rkEmpty" class="empty">Rekap muncul setelah minimal satu foto bulan semester ini selesai dibaca.</div>
+    <div id="rkBox" hidden>
+      <div class="hero">
+        <div class="slab">
+          <div class="small" style="font-weight:700">Total ketidakhadiran semester</div>
+          <div class="big num" id="kTot">0</div>
+          <div class="parts num"><span><b id="kS">0</b>Sakit</span><span><b id="kI">0</b>Ijin</span><span><b id="kL">0</b>Lain-lain</span></div>
+          <div class="small" id="kSub" style="margin-top:12px"></div>
+        </div>
+        <div class="bars">
+          <h3>Per bulan</h3>
+          <div class="lg"><span><i style="background:var(--s)"></i>Sakit</span><span><i style="background:var(--i)"></i>Ijin</span><span><i style="background:var(--l)"></i>Lain-lain</span></div>
+          <div id="bMonth"></div>
+          <h3 style="margin-top:18px">Paling sering tidak hadir</h3>
+          <div id="bTop" style="margin-top:10px"></div>
+        </div>
+      </div>
+
+      <div id="rkWarn"></div>
+      <h2 style="margin-bottom:6px">Tabel rekap</h2>
+      <div class="tools">
+        <label>Urutkan<select id="rkSort"><option value="nis">Nomor induk (NIS)</option><option value="abs">Paling sering tidak hadir</option><option value="nama">Nama A–Z</option></select></label>
+        <button class="yel" id="xlsBtn">Unduh Excel</button>
+        <button id="copyBtn">Salin tabel</button>
+        <button id="printBtn" hidden>Cetak / PDF</button>
+      </div>
+      <details>
+        <summary class="small" style="cursor:pointer;font-weight:700;min-height:32px">Hari efektif per bulan (opsional, untuk menghitung % kehadiran)</summary>
+        <div class="hari" id="hari"></div>
+      </details>
+      <div class="scroll"><table class="rk num" id="rk"></table></div>
+    </div>
+  </div>
+</section>
+
+<!-- PENGATURAN -->
+<style>
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;max-width:900px}
+.form label{display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:14px}
+.box{border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:22px;max-width:900px}
+.box h3{margin-bottom:8px}
+.box .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+</style>
+<section id="t-set" hidden>
+  <div class="wrap">
+    <h2 style="margin-bottom:14px">Pengaturan</h2>
+    <div class="form">
+      <label>Nama sekolah<input id="sSekolah"></label>
+      <label>Kelas<input id="sKelas" placeholder="mis. X Akuntansi 1"></label>
+      <label>Wali kelas<input id="sWali"></label>
+      <label>Semester<select id="sSmt"><option value="ganjil">Ganjil (Juli–Desember)</option><option value="genap">Genap (Januari–Juni)</option></select></label>
+      <label>Tahun ajaran<input id="sTa" placeholder="2026/2027"></label>
+    </div>
+
+    <div class="box" id="boxClaude" hidden>
+      <h3>Pembaca foto: Claude</h3>
+      <p class="small mut" style="margin:0">Di claude.ai foto dibaca oleh Claude, jadi tidak perlu API key. Pemakaian dihitung ke kuota akun Claude Anda. Saat pertama kali membaca, akan muncul permintaan izin.</p>
+      <div class="form" style="margin-top:10px"><label>Ketelitian<select id="sTier"><option value="complex">Teliti (disarankan untuk tulisan tangan)</option><option value="default">Normal (lebih cepat)</option></select></label></div>
+    </div>
+
+    <div class="box" id="boxGemini" hidden>
+      <h3>Pembaca foto: Gemini</h3>
+      <p class="small mut" style="margin:0">Buat API key gratis di <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>, lalu tempel di sini. Key hanya disimpan di browser perangkat ini.</p>
+      <div class="form" style="margin-top:10px">
+        <label>API key Gemini<input id="sKey" type="password" autocomplete="off" placeholder="AIza…"></label>
+        <label>Model<input id="sModel" list="models" placeholder="otomatis"><datalist id="models"></datalist></label>
+      </div>
+      <div class="row"><button id="mLoad">Cek key &amp; muat daftar model</button><span id="mMsg" class="small mut" style="align-self:center"></span></div>
+    </div>
+
+    <div class="box">
+      <h3>Cadangan data</h3>
+      <p class="small mut" style="margin:0" id="storeNote"></p>
+      <div class="row">
+        <button id="bkOut">Unduh cadangan (.json)</button>
+        <label class="btn" style="position:relative">Pulihkan dari cadangan<input id="bkIn" type="file" accept=".json,application/json" style="position:absolute;inset:0;opacity:0;min-height:0"></label>
+        <button id="wipe" style="color:var(--bad)">Hapus semua data</button>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<style>
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:700;font-size:14px;max-width:calc(100% - 32px);z-index:20;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+@media print{nav,header .chip,.tools,details,#t-scan,#t-cek,#t-set,.hero{display:none!important}#t-rekap{display:block!important}header{background:none;color:#000}}
+</style>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const BULAN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const BS=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const S=Object.assign({sekolah:'SMK YPE Cilacap',kelas:'',wali:'',smt:'ganjil',ta:'2026/2027',tier:'complex',gkey:'',gmodel:'',hari:{},sort:'nis'},LS.get('rekapAbsen.set',{}));
+const saveSet=()=>{LS.set('rekapAbsen.set',S);head()};
+let scans=[];const imgs={};const blobs={};let cur=null,zoom=false;
+const api={mode:'',sample:null,db:null,uid:null,dl:null};
+const months=()=>S.smt==='genap'?[1,2,3,4,5,6]:[7,8,9,10,11,12];
+const toastEl=$('#toast');let tt;
+function toast(m){toastEl.textContent=m;toastEl.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>toastEl.classList.remove('on'),3200)}
+
+/* ---------- prompt ---------- */
+const PROMPT=`You are reading a photo of an Indonesian school monthly attendance sheet (daftar hadir siswa). Return JSON only, no prose.
+
+LAYOUT: The LEFT page has columns "No. Urut", "NIS" (student ID, usually 5 digits) and "NAMA" (handwritten student name). The RIGHT page continues the SAME rows: first some day columns (e.g. 28, 29, 30, 31) which you must IGNORE completely (including dots, letters like S, I, A, D, and any words written vertically across rows), then the summary columns "Sakit", "Ijin", "Lain-lain", "Jumlah", "%".
+
+TASK:
+1. Read the month and year from "Bulan / Tahun" in the header (e.g. "Juli / 2026", "oktober 2026"). bulan = month number 1-12, tahun = 4-digit year.
+2. For every row that contains a student name or NIS, output: no (row number as printed), nis (digits only, "" if empty), nama (as written; only fix capitalisation), sakit, ijin, lain (the Lain-lain column), jumlah (the handwritten Jumlah value, or null if that cell is empty).
+3. An empty Sakit/Ijin/Lain-lain cell means 0. A handwritten 1 can look like "|", "l" or "/".
+4. ROW ALIGNMENT IS CRITICAL. The right page may be shifted, tilted or photographed at an angle relative to the left page. Follow the printed horizontal row lines and count rows from the top of the table. Never move a number to a neighbouring student. Check each row: sakit+ijin+lain normally equals jumlah; if not, look again.
+5. Skip completely empty rows and the footer ("JUMLAH", "Presensi", "Diperiksa oleh wali kelas").
+6. Set ragu=true for any row where you are unsure about a number, the NIS, or the row alignment.
+
+FORMAT:
+{"bulan":7,"tahun":2026,"siswa":[{"no":1,"nis":"16493","nama":"Aira Zalfa Kharisma","sakit":0,"ijin":0,"lain":0,"jumlah":null,"ragu":false}]}`;
+const SCHEMA={type:'OBJECT',properties:{bulan:{type:'INTEGER'},tahun:{type:'INTEGER'},siswa:{type:'ARRAY',items:{type:'OBJECT',properties:{no:{type:'INTEGER'},nis:{type:'STRING'},nama:{type:'STRING'},sakit:{type:'INTEGER'},ijin:{type:'INTEGER'},lain:{type:'INTEGER'},jumlah:{type:'INTEGER',nullable:true},ragu:{type:'BOOLEAN'}},required:['no','nis','nama','sakit','ijin','lain','ragu']}}},required:['bulan','tahun','siswa']};
+
+function parseJ(t){if(t&&typeof t==='object')return t;t=String(t||'');const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('Jawaban pembaca bukan JSON');return JSON.parse(t.slice(a,b+1))}
+function norm(v){
+  const n=x=>{const k=parseInt(x,10);return Number.isFinite(k)&&k>0?k:0};
+  const out={bulan:n(v.bulan),tahun:n(v.tahun),siswa:[]};
+  if(out.bulan>12)out.bulan=0;
+  for(const r of (v.siswa||[])){
+    const nama=String(r.nama||'').replace(/\s+/g,' ').trim(),nis=String(r.nis||'').replace(/\D/g,'');
+    if(!nama&&!nis)continue;
+    out.siswa.push({no:n(r.no)||out.siswa.length+1,nis,nama,s:n(r.sakit),i:n(r.ijin),l:n(r.lain),j:(r.jumlah==null||r.jumlah==='')?null:n(r.jumlah),ragu:!!r.ragu});
+  }
+  return out;
+}
+
+/* ---------- image ---------- */
+async function prep(file){
+  const u=URL.createObjectURL(file);
+  try{
+    const im=new Image();im.src=u;await im.decode();
+    const k=Math.min(1,2400/Math.max(im.naturalWidth,im.naturalHeight));
+    const c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+    return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('Foto tidak bisa diproses')),'image/jpeg',.88));
+  }finally{URL.revokeObjectURL(u)}
+}
+const toB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
+
+/* ---------- readers ---------- */
+async function readClaude(blob){
+  const s=api.sample;if(!s)throw new Error('Pembaca Claude belum tersedia di tampilan ini');
+  const opts={images:[blob],modelTier:S.tier||'complex',cache:false};
+  try{
+    if(typeof s.json==='function')return await s.json(PROMPT,opts);
+    const r=await s(PROMPT,opts);return parseJ(r.text);
+  }catch(e){
+    if(e&&e.code==='not_granted')throw new Error('Izin membaca dengan Claude belum diberikan');
+    if(e&&e.code==='rate_limited')throw new Error('Terlalu banyak permintaan, tunggu sebentar lalu tekan Baca ulang');
+    throw new Error((e&&e.message)||'Gagal membaca');
+  }
+}
+async function readGemini(blob){
+  if(!S.gkey)throw new Error('Isi API key Gemini di Pengaturan');
+  let model=(S.gmodel||'').replace(/^models\//,'').trim();
+  if(!model){try{model=await pickModel()}catch(e){model='gemini-flash-latest'}}
+  const body={contents:[{role:'user',parts:[{text:PROMPT},{inline_data:{mime_type:'image/jpeg',data:await toB64(blob)}}]}],generationConfig:{temperature:0,responseMimeType:'application/json',responseSchema:SCHEMA}};
+  let r;
+  try{r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.gkey},body:JSON.stringify(body)})}
+  catch(e){throw new Error('Tidak bisa menghubungi Gemini (cek internet)')}
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error('Gemini: '+((j.error&&j.error.message)||('HTTP '+r.status)));
+  const t=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.thought?'':(p.text||'')).join('');
+  return parseJ(t);
+}
+async function listModels(){
+  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':S.gkey}});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+  return (j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')&&/gemini/.test(m.name)&&!/embed|tts|image|live|audio|robotics|computer/.test(m.name)).map(m=>m.name.replace('models/',''));
+}
+const ver=n=>{const m=n.match(/gemini-(\d+(?:\.\d+)?)/);return m?+m[1]:0};
+async function pickModel(){
+  const ms=await listModels();
+  const score=n=>ver(n)*10+(/flash/.test(n)?3:0)-(/lite/.test(n)?2:0)-(/preview|exp/.test(n)?1:0)-(/\d{3}$|-\d{2}-\d{4}$/.test(n)?0.5:0);
+  ms.sort((a,b)=>score(b)-score(a));
+  if(!ms.length)throw new Error('Tidak ada model');
+  return ms[0];
+}
+
+/* ---------- storage ---------- */
+const clean=s=>({id:s.id,bulan:s.bulan,tahun:s.tahun,siswa:s.siswa,nama:s.nama||'',created:s.created,by:s.by||''});
+const sTimers={};
+function persist(s){
+  clearTimeout(sTimers[s.id]);
+  sTimers[s.id]=setTimeout(async()=>{
+    if(api.db&&api.uid){try{await api.db.doc('data/users/'+api.uid+'/'+s.id).set(clean(s))}catch(e){toast('Gagal menyimpan ke akun: '+(e.message||e.code||''))}}
+    else LS.set('rekapAbsen.scans',scans.filter(x=>x.status==='ok').map(clean));
+  },500);
+}
+async function removeStored(id){
+  if(api.db&&api.uid){try{await api.db.doc('data/users/'+api.uid+'/'+id).delete()}catch(e){}}
+  else LS.set('rekapAbsen.scans',scans.filter(x=>x.status==='ok').map(clean));
+}
+function loadLocal(){scans=LS.get('rekapAbsen.scans',[]).map(s=>Object.assign(s,{status:'ok'}))}
+async function loadDb(){
+  const col=api.db.collection('data/users/'+api.uid);
+  const snap=await Promise.race([col.get(),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),10000))]);
+  const got=snap.docs.map(d=>Object.assign(JSON.parse(JSON.stringify(d.data())),{status:'ok'}));
+  const live=scans.filter(s=>s.status!=='ok'||!got.find(g=>g.id===s.id));
+  scans=got.concat(live);
+}
+
+/* ---------- queue ---------- */
+let busy=false;
+async function addFiles(files){
+  for(const f of files){
+    const id='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    const sc={id,nama:f.name||'foto',created:Date.now(),status:'wait',bulan:0,tahun:0,siswa:[]};
+    scans.push(sc);
+    try{const b=await prep(f);blobs[id]=b;imgs[id]=URL.createObjectURL(b)}catch(e){sc.status='err';sc.err='Foto tidak bisa dibuka'}
+  }
+  renderAll();run();
+}
+async function run(){
+  if(busy)return;busy=true;
+  let sc;
+  while((sc=scans.find(s=>s.status==='wait'))){
+    sc.status='read';renderScan();
+    try{
+      const v=norm(api.mode==='claude'?await readClaude(blobs[sc.id]):await readGemini(blobs[sc.id]));
+      if(!v.siswa.length)throw new Error('Tidak ada baris siswa yang terbaca. Coba foto ulang lebih jelas.');
+      Object.assign(sc,v,{status:'ok',err:'',by:api.mode});
+      persist(sc);
+    }catch(e){sc.status='err';sc.err=e.message||String(e)}
+    renderAll();
+  }
+  busy=false;
+}
+
+/* ---------- helpers ---------- */
+const sum=r=>r.s+r.i+r.l;
+const flagOf=r=>{const f=[];if(r.j!=null&&sum(r)!==r.j)f.push('S+I+L='+sum(r)+', tertulis '+r.j);if(r.ragu)f.push('pembaca ragu');return f};
+const tc=s=>String(s||'').toLowerCase().replace(/(^|[\s\-'.])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase());
+const nk=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[^a-z]/g,'');
+function dice(a,b){a=nk(a);b=nk(b);if(!a||!b)return 0;if(a===b)return 1;if(a.length<2||b.length<2)return 0;
+  const g=s=>{const m=new Map();for(let i=0;i<s.length-1;i++){const t=s.slice(i,i+2);m.set(t,(m.get(t)||0)+1)}return m};
+  const A=g(a),B=g(b);let x=0;for(const[t,c]of A)x+=Math.min(c,B.get(t)||0);return 2*x/(a.length+b.length-2)}
+const mode=arr=>{const m=new Map();let best='',bc=0;for(const v of arr){if(!v)continue;const c=(m.get(v)||0)+1;m.set(v,c);if(c>bc){bc=c;best=v}}return best};
+
+/* ---------- build recap ---------- */
+function build(){
+  const ms=months(),byM={},dup=[];
+  for(const s of scans){if(s.status!=='ok'||!ms.includes(s.bulan))continue;if(byM[s.bulan]){dup.push(s.bulan);if(s.created>byM[s.bulan].created)byM[s.bulan]=s}else byM[s.bulan]=s}
+  const used=ms.filter(m=>byM[m]);
+  const st=[];
+  for(const m of used)for(const r of byM[m].siswa){
+    let best=null,bs=0;
+    for(const x of st){if(x.m[m])continue;const d=Math.max(...x.names.map(n=>dice(n,r.nama)));const same=r.nis&&x.nis.includes(r.nis);const sc=same?(d>=.35?1+d:0):(d>=.8?d:0);if(sc>bs){bs=sc;best=x}}
+    if(!best){best={nis:[],names:[],m:{}};st.push(best)}
+    if(r.nis)best.nis.push(r.nis);best.names.push(r.nama);best.m[m]={s:r.s,i:r.i,l:r.l};
+  }
+  const hari=used.reduce((a,m)=>a+(+S.hari[m]||0),0),pctOn=used.length>0&&used.every(m=>+S.hari[m]>0);
+  const out=st.map(x=>{const nm=mode(x.names.map(n=>tc(n)));const o={nis:mode(x.nis),nama:nm,m:x.m,S:0,I:0,L:0,miss:used.filter(m=>!x.m[m])};for(const m of used)if(x.m[m]){o.S+=x.m[m].s;o.I+=x.m[m].i;o.L+=x.m[m].l}o.J=o.S+o.I+o.L;o.p=pctOn?Math.max(0,(hari-o.J)/hari*100):null;return o});
+  const so=S.sort;
+  out.sort(so==='abs'?(a,b)=>b.J-a.J||a.nama.localeCompare(b.nama):so==='nama'?(a,b)=>a.nama.localeCompare(b.nama):(a,b)=>(+a.nis||1e9)-(+b.nis||1e9)||a.nama.localeCompare(b.nama));
+  const per={};for(const m of used)per[m]={s:0,i:0,l:0};for(const o of out)for(const m of used)if(o.m[m]){per[m].s+=o.m[m].s;per[m].i+=o.m[m].i;per[m].l+=o.m[m].l}
+  const tot={S:0,I:0,L:0};for(const o of out){tot.S+=o.S;tot.I+=o.I;tot.L+=o.L}tot.J=tot.S+tot.I+tot.L;
+  return {used,out,per,tot,pctOn,hari,dup:[...new Set(dup)],byM};
+}
+
+/* ---------- render ---------- */
+function head(){
+  $('#hSchool').textContent=S.sekolah+(S.kelas?' · Kelas '+S.kelas:'');
+  $('#hSmt').textContent='Semester '+(S.smt==='genap'?'Genap':'Ganjil')+(S.ta?' '+S.ta:'');
+  const e=$('#hEngine');
+  if(api.mode==='claude'){e.textContent=api.sample?'Pembaca: Claude':'Pembaca Claude tidak tersedia';e.classList.toggle('off',!api.sample)}
+  else if(api.mode==='gemini'){e.textContent=S.gkey?'Pembaca: Gemini'+(S.gmodel?' ('+S.gmodel+')':''):'Isi API key Gemini';e.classList.toggle('off',!S.gkey)}
+}
+function renderScan(){
+  const ms=months(),have=new Set(scans.filter(s=>s.status==='ok').map(s=>s.bulan));
+  $('#mStrip').innerHTML=ms.map(m=>`<span class="${have.has(m)?'on':''}">${BS[m-1]}</span>`).join('');
+  const miss=ms.filter(m=>!have.has(m));
+  $('#mNote').textContent=miss.length?(miss.length===6?'Belum ada bulan yang terbaca.':'Belum ada: '+miss.map(m=>BULAN[m-1]).join(', ')+'.'):'Semua bulan semester ini sudah ada.';
+  const list=scans.slice().sort((a,b)=>(a.bulan||99)-(b.bulan||99)||a.created-b.created);
+  $('#emptyScan').hidden=scans.length>0;
+  $('#cards').innerHTML=list.map(s=>{
+    const fl=s.status==='ok'?s.siswa.filter(r=>flagOf(r).length).length:0;
+    const out=s.status==='ok'&&!ms.includes(s.bulan);
+    const st=s.status==='wait'?'<span class="st">Menunggu giliran…</span>':s.status==='read'?'<span class="st"><span class="spin"></span> Sedang dibaca…</span>':s.status==='err'?`<span class="st err">${esc(s.err)}</span>`:`<span class="st ${fl||out?'warn':'ok'}">${s.siswa.length} siswa${fl?' · '+fl+' baris perlu dicek':' · siap'}${out?' · di luar semester ini':''}</span>`;
+    const ph=imgs[s.id]?`style="background-image:url('${imgs[s.id]}')"`:'';
+    return `<div class="card"><div class="ph" ${ph}>${imgs[s.id]?'':esc(s.bulan?BS[s.bulan-1]:'?')}</div><div class="bd"><b>${s.bulan?esc(BULAN[s.bulan-1]+' '+(s.tahun||'')):'Bulan belum diketahui'}</b>${st}<div class="row">${s.status==='ok'?`<button data-open="${s.id}">Periksa</button>`:''}${s.status==='err'&&blobs[s.id]?`<button data-retry="${s.id}">Coba lagi</button>`:''}<button data-del="${s.id}" ${s.status==='read'?'disabled':''}>Hapus</button></div></div></div>`;
+  }).join('');
+  const tot=scans.filter(s=>s.status==='ok').reduce((a,s)=>a+s.siswa.filter(r=>flagOf(r).length).length,0);
+  const b=$('#nBadge');b.hidden=!tot;b.textContent=tot;
+}
+function renderReview(){
+  const ok=scans.filter(s=>s.status==='ok').sort((a,b)=>(a.bulan||99)-(b.bulan||99));
+  if(!ok.find(s=>s.id===cur))cur=ok[0]?ok[0].id:null;
+  $('#rvEmpty').hidden=!!cur;$('#rvBox').hidden=!cur;
+  $('#rvPick').innerHTML=ok.map(s=>{const f=s.siswa.filter(r=>flagOf(r).length).length;return `<button data-pick="${s.id}" class="${s.id===cur?'on':''}">${esc(s.bulan?BULAN[s.bulan-1]:'?')}${f?' · '+f+' cek':''}</button>`}).join('');
+  if(!cur)return;
+  const s=scans.find(x=>x.id===cur);
+  $('#rvBulan').innerHTML='<option value="0">— pilih —</option>'+BULAN.map((b,k)=>`<option value="${k+1}" ${s.bulan===k+1?'selected':''}>${b}</option>`).join('');
+  $('#rvTahun').value=s.tahun||'';
+  $('#rvPhoto').className='photo'+(zoom?' zoom':'');
+  $('#rvPhoto').innerHTML=imgs[s.id]?`<img alt="Foto absen" src="${imgs[s.id]}">`:'<div class="none">Foto tidak disimpan setelah halaman ditutup (hanya hasil bacanya). Unggah ulang foto bila ingin mencocokkan.</div>';
+  $('#rvZoom').textContent=zoom?'Perkecil foto':'Perbesar foto';
+  $('#rvRedo').hidden=!blobs[s.id];
+  $('#rvBody').innerHTML=s.siswa.map((r,k)=>rowHtml(r,k)).join('');
+  rvSum(s);
+}
+function rowHtml(r,k){const f=flagOf(r);return `<tr data-k="${k}" class="${f.length?'warn':''}"><td class="num">${esc(r.no)}</td><td><input class="nis" data-f="nis" inputmode="numeric" value="${esc(r.nis)}" aria-label="NIS"></td><td><input class="nm" data-f="nama" value="${esc(r.nama)}" aria-label="Nama"></td><td><input class="n" data-f="s" type="number" min="0" inputmode="numeric" value="${r.s}" aria-label="Sakit"></td><td><input class="n" data-f="i" type="number" min="0" inputmode="numeric" value="${r.i}" aria-label="Ijin"></td><td><input class="n" data-f="l" type="number" min="0" inputmode="numeric" value="${r.l}" aria-label="Lain-lain"></td><td class="num" style="text-align:center">${r.j==null?'':esc(r.j)}</td><td class="f">${f.length?esc(f.join('; '))+' <button data-okrow="'+k+'">OK</button>':''}</td><td><button class="x" data-delrow="${k}" aria-label="Hapus baris">×</button></td></tr>`}
+function rvSum(s){const t=s.siswa.reduce((a,r)=>(a.s+=r.s,a.i+=r.i,a.l+=r.l,a),{s:0,i:0,l:0});const f=s.siswa.filter(r=>flagOf(r).length).length;
+  $('#rvSum').innerHTML=`<span>${s.siswa.length} siswa</span><span style="color:var(--s)">S ${t.s}</span><span style="color:var(--i)">I ${t.i}</span><span style="color:var(--l)">L ${t.l}</span>${f?`<span style="color:var(--l)">${f} baris perlu dicek</span>`:'<span style="color:var(--i)">Semua cocok</span>'}`}
+
+function renderRekap(){
+  const R=build();
+  $('#rkEmpty').hidden=R.used.length>0;$('#rkBox').hidden=!R.used.length;
+  if(!R.used.length)return;
+  $('#rkSort').value=S.sort;
+  $('#kTot').textContent=R.tot.J;$('#kS').textContent=R.tot.S;$('#kI').textContent=R.tot.I;$('#kL').textContent=R.tot.L;
+  $('#kSub').textContent=`${R.out.length} siswa · ${R.used.length} dari 6 bulan (${R.used.map(m=>BS[m-1]).join(', ')})`;
+  const mx=Math.max(1,...R.used.map(m=>R.per[m].s+R.per[m].i+R.per[m].l));
+  $('#bMonth').innerHTML=R.used.map(m=>{const p=R.per[m],t=p.s+p.i+p.l;return `<div class="bar"><span>${BULAN[m-1]}</span><span class="tr"><i style="width:${p.s/mx*100}%;background:var(--s)"></i><i style="width:${p.i/mx*100}%;background:var(--i)"></i><i style="width:${p.l/mx*100}%;background:var(--l)"></i></span><span class="v num">${t}</span></div>`}).join('');
+  const top=R.out.slice().sort((a,b)=>b.J-a.J).filter(o=>o.J>0).slice(0,5),tm=Math.max(1,...top.map(o=>o.J));
+  $('#bTop').innerHTML=top.length?top.map(o=>`<div class="bar" style="grid-template-columns:minmax(0,10em) minmax(0,1fr) 2.6em"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(o.nama)}</span><span class="tr"><i style="width:${o.S/tm*100}%;background:var(--s)"></i><i style="width:${o.I/tm*100}%;background:var(--i)"></i><i style="width:${o.L/tm*100}%;background:var(--l)"></i></span><span class="v num">${o.J}</span></div>`).join(''):'<p class="mut small">Tidak ada yang tidak hadir.</p>';
+  const w=[];
+  const miss=months().filter(m=>!R.byM[m]);
+  if(miss.length)w.push('Bulan yang belum discan: '+miss.map(m=>BULAN[m-1]).join(', ')+'.');
+  if(R.dup.length)w.push('Ada lebih dari satu foto untuk '+R.dup.map(m=>BULAN[m-1]).join(', ')+'. Yang dipakai foto terakhir; hapus yang tidak perlu.');
+  const part=R.out.filter(o=>o.miss.length&&R.used.length>1);
+  if(part.length)w.push(part.length+' siswa tidak ditemukan di semua bulan (sel bertanda –). Biasanya NIS atau nama terbaca berbeda; perbaiki di langkah 2 agar tergabung: '+part.slice(0,6).map(o=>o.nama+' ('+o.miss.map(m=>BS[m-1]).join(', ')+')').join('; ')+(part.length>6?'; …':''));
+  const fl=scans.filter(s=>s.status==='ok').reduce((a,s)=>a+s.siswa.filter(r=>flagOf(r).length).length,0);
+  if(fl)w.push(fl+' baris hasil baca masih perlu dicek di langkah 2.');
+  $('#rkWarn').innerHTML=w.map(x=>`<div class="warnbox">${esc(x)}</div>`).join('');
+  $('#hari').innerHTML=R.used.map(m=>`<label>${BS[m-1]}<input type="number" min="0" inputmode="numeric" data-hari="${m}" value="${esc(S.hari[m]||'')}"></label>`).join('');
+  const c=v=>v?v:'<span class="z">0</span>';
+  let h='<thead><tr><th rowspan="2">No</th><th rowspan="2">NIS</th><th rowspan="2" class="nm">Nama</th>'+R.used.map(m=>`<th colspan="3" class="sep">${BS[m-1]}</th>`).join('')+'<th colspan="4" class="sep">Semester</th>'+(R.pctOn?'<th rowspan="2" class="sep">% Hadir</th>':'')+'</tr><tr>'+R.used.map(()=>'<th class="sep">S</th><th>I</th><th>L</th>').join('')+'<th class="sep">S</th><th>I</th><th>L</th><th>Jml</th></tr></thead><tbody>';
+  h+=R.out.map((o,k)=>`<tr><td>${k+1}</td><td>${esc(o.nis)}</td><td class="nm">${esc(o.nama)}</td>`+R.used.map(m=>{const v=o.m[m];return v?`<td class="sep ${v.s?'cs':''}">${c(v.s)}</td><td class="${v.i?'ci':''}">${c(v.i)}</td><td class="${v.l?'cl':''}">${c(v.l)}</td>`:'<td class="sep mut">–</td><td class="mut">–</td><td class="mut">–</td>'}).join('')+`<td class="sep tot cs">${c(o.S)}</td><td class="tot ci">${c(o.I)}</td><td class="tot cl">${c(o.L)}</td><td class="tot">${o.J}</td>`+(R.pctOn?`<td class="sep">${o.p.toFixed(1)}%</td>`:'')+'</tr>').join('');
+  h+='</tbody><tfoot><tr><td></td><td></td><td class="nm">Jumlah</td>'+R.used.map(m=>`<td class="sep">${R.per[m].s}</td><td>${R.per[m].i}</td><td>${R.per[m].l}</td>`).join('')+`<td class="sep">${R.tot.S}</td><td>${R.tot.I}</td><td>${R.tot.L}</td><td>${R.tot.J}</td>`+(R.pctOn?'<td class="sep"></td>':'')+'</tr></tfoot>';
+  $('#rk').innerHTML=h;
+}
+function renderSet(){
+  $('#sSekolah').value=S.sekolah;$('#sKelas').value=S.kelas;$('#sWali').value=S.wali;$('#sSmt').value=S.smt;$('#sTa').value=S.ta;$('#sTier').value=S.tier;$('#sKey').value=S.gkey;$('#sModel').value=S.gmodel;
+  $('#boxClaude').hidden=api.mode!=='claude';$('#boxGemini').hidden=api.mode!=='gemini';
+  $('#storeNote').textContent=api.db&&api.uid?'Hasil baca tersimpan di akun Claude Anda (hanya Anda yang bisa melihat). Foto tidak disimpan.':'Hasil baca tersimpan di browser perangkat ini. Foto tidak disimpan. Unduh cadangan sebelum ganti perangkat atau menghapus data browser.';
+  $('#printBtn').hidden=api.mode!=='gemini';
+}
+function renderAll(){head();renderScan();renderReview();renderRekap();renderSet()}
+
+/* ---------- export ---------- */
+function loadXLSX(){return window.XLSX?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=res;s.onerror=()=>rej(new Error('Pustaka Excel gagal dimuat'));document.head.append(s)})}
+async function saveFile(name,data){
+  if(api.dl){try{await api.dl.save({filename:name,data});toast('File disimpan')}catch(e){if(e&&e.code!=='declined')toast('Tidak bisa menyimpan: '+(e.message||e.code))}return}
+  if(api.mode==='claude'){toast('Unduhan tidak tersedia di tampilan ini. Pakai "Salin tabel".');return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+}
+function aoaRekap(R){
+  const pc=R.pctOn;
+  const a=[['REKAP ABSENSI SISWA SEMESTER '+(S.smt==='genap'?'GENAP':'GANJIL')+(S.ta?' TAHUN AJARAN '+S.ta:'')],[S.sekolah+(S.kelas?' — Kelas '+S.kelas:'')+(S.wali?' — Wali kelas: '+S.wali:'')],[]];
+  a.push(['No','NIS','Nama',...R.used.flatMap(m=>[BULAN[m-1],'','']),'Total Semester','','','',...(pc?['% Hadir']:[])]);
+  a.push(['','','',...R.used.flatMap(()=>['S','I','L']),'S','I','L','Jumlah',...(pc?['']:[])]);
+  R.out.forEach((o,k)=>a.push([k+1,o.nis,o.nama,...R.used.flatMap(m=>o.m[m]?[o.m[m].s,o.m[m].i,o.m[m].l]:['-','-','-']),o.S,o.I,o.L,o.J,...(pc?[+o.p.toFixed(1)]:[])]));
+  a.push(['','','JUMLAH',...R.used.flatMap(m=>[R.per[m].s,R.per[m].i,R.per[m].l]),R.tot.S,R.tot.I,R.tot.L,R.tot.J,...(pc?['']:[])]);
+  a.push([]);a.push(['Keterangan: S = Sakit, I = Ijin, L = Lain-lain'+(pc?'; % Hadir dihitung dari '+R.hari+' hari efektif':'')]);
+  return a;
+}
+async function exportXlsx(){
+  const R=build();if(!R.used.length)return;
+  const b=$('#xlsBtn');b.disabled=true;b.textContent='Menyiapkan…';
+  try{
+    await loadXLSX();const X=window.XLSX;const wb=X.utils.book_new();
+    const a=aoaRekap(R);const ws=X.utils.aoa_to_sheet(a);
+    const nc=3+R.used.length*3+4+(R.pctOn?1:0);
+    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:nc-1}},{s:{r:1,c:0},e:{r:1,c:nc-1}},...R.used.map((m,k)=>({s:{r:3,c:3+k*3},e:{r:3,c:5+k*3}})),{s:{r:3,c:3+R.used.length*3},e:{r:3,c:6+R.used.length*3}},{s:{r:3,c:0},e:{r:4,c:0}},{s:{r:3,c:1},e:{r:4,c:1}},{s:{r:3,c:2},e:{r:4,c:2}}];
+    ws['!cols']=[{wch:4},{wch:8},{wch:32},...Array(nc-3).fill({wch:5})];
+    X.utils.book_append_sheet(wb,ws,'Rekap Semester');
+    for(const m of R.used){const s=R.byM[m];const d=[['Hasil baca foto '+BULAN[m-1]+' '+(s.tahun||'')],[],['No','NIS','Nama','Sakit','Ijin','Lain-lain','Jumlah tertulis','Catatan']];
+      s.siswa.forEach(r=>d.push([r.no,r.nis,r.nama,r.s,r.i,r.l,r.j==null?'':r.j,flagOf(r).join('; ')]));
+      const w2=X.utils.aoa_to_sheet(d);w2['!cols']=[{wch:4},{wch:8},{wch:32},{wch:6},{wch:6},{wch:9},{wch:9},{wch:30}];X.utils.book_append_sheet(wb,w2,BULAN[m-1])}
+    const buf=X.write(wb,{bookType:'xlsx',type:'array'});
+    const fn=('Rekap Absen '+(S.kelas?S.kelas+' ':'')+'Semester '+(S.smt==='genap'?'Genap':'Ganjil')+' '+(S.ta||'')).replace(/[^\p{L}\p{N} ._-]/gu,'-').replace(/\s+/g,' ').trim()+'.xlsx';
+    await saveFile(fn,new Blob([buf]));
+  }catch(e){toast(e.message||'Gagal membuat Excel')}
+  b.disabled=false;b.textContent='Unduh Excel';
+}
+
+/* ---------- events ---------- */
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)tab(b.dataset.tab)});
+function tab(t){document.querySelectorAll('nav [data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));for(const x of ['scan','cek','rekap','set'])$('#t-'+x).hidden=x!==t;if(t==='rekap')renderRekap();if(t==='cek')renderReview();window.scrollTo(0,0)}
+$('#file').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';if(!f.length)return;
+  if(api.mode==='gemini'&&!S.gkey){toast('Isi API key Gemini dulu di Pengaturan');tab('set');return}
+  if(api.mode==='claude'&&!api.sample){toast('Pembaca Claude belum siap. Tunggu sebentar lalu coba lagi.');return}
+  addFiles(f)});
+$('#cards').addEventListener('click',async e=>{
+  const o=e.target.closest('[data-open]'),r=e.target.closest('[data-retry]'),d=e.target.closest('[data-del]');
+  if(o){cur=o.dataset.open;tab('cek')}
+  if(r){const s=scans.find(x=>x.id===r.dataset.retry);s.status='wait';s.err='';renderScan();run()}
+  if(d){if(d.dataset.sure!=='1'){d.dataset.sure='1';d.textContent='Yakin hapus?';setTimeout(()=>{if(d.isConnected){d.dataset.sure='';d.textContent='Hapus'}},3000);return}
+    const id=d.dataset.del;scans=scans.filter(x=>x.id!==id);if(imgs[id])URL.revokeObjectURL(imgs[id]);delete imgs[id];delete blobs[id];await removeStored(id);renderAll()}
+});
+$('#rvPick').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(b){cur=b.dataset.pick;renderReview()}});
+const curScan=()=>scans.find(x=>x.id===cur);
+$('#rvBulan').addEventListener('change',e=>{const s=curScan();s.bulan=+e.target.value;persist(s);renderReview();renderScan()});
+$('#rvTahun').addEventListener('change',e=>{const s=curScan();s.tahun=+e.target.value||0;persist(s);renderScan()});
+$('#rvZoom').addEventListener('click',()=>{zoom=!zoom;$('#rvPhoto').classList.toggle('zoom',zoom);$('#rvZoom').textContent=zoom?'Perkecil foto':'Perbesar foto'});
+$('#rvAdd').addEventListener('click',()=>{const s=curScan();s.siswa.push({no:(s.siswa.length?Math.max(...s.siswa.map(r=>r.no)):0)+1,nis:'',nama:'',s:0,i:0,l:0,j:null,ragu:false});persist(s);renderReview()});
+$('#rvRedo').addEventListener('click',()=>{const s=curScan();if(!blobs[s.id])return;s.status='wait';tab('scan');run()});
+$('#rvBody').addEventListener('input',e=>{const t=e.target,f=t.dataset.f;if(!f)return;const tr=t.closest('tr'),k=+tr.dataset.k,s=curScan(),r=s.siswa[k];
+  if(f==='nis'||f==='nama')r[f]=t.value;else r[f]=Math.max(0,parseInt(t.value,10)||0);
+  const fl=flagOf(r);tr.classList.toggle('warn',fl.length>0);tr.querySelector('.f').innerHTML=fl.length?esc(fl.join('; '))+' <button data-okrow="'+k+'">OK</button>':'';
+  rvSum(s);persist(s);clearTimeout(rvSum.t);rvSum.t=setTimeout(renderScan,600)});
+$('#rvBody').addEventListener('click',e=>{const s=curScan();const ok=e.target.closest('[data-okrow]'),dl=e.target.closest('[data-delrow]');
+  if(ok){const r=s.siswa[+ok.dataset.okrow];r.ragu=false;r.j=sum(r);persist(s);renderReview();renderScan()}
+  if(dl){s.siswa.splice(+dl.dataset.delrow,1);persist(s);renderReview();renderScan()}});
+$('#rkSort').addEventListener('change',e=>{S.sort=e.target.value;saveSet();renderRekap()});
+$('#hari').addEventListener('change',e=>{const m=e.target.dataset.hari;if(!m)return;S.hari[m]=Math.max(0,parseInt(e.target.value,10)||0);saveSet();renderRekap()});
+$('#xlsBtn').addEventListener('click',exportXlsx);
+$('#printBtn').addEventListener('click',()=>{try{window.print()}catch(e){}});
+$('#copyBtn').addEventListener('click',async()=>{const R=build();const t=aoaRekap(R).map(r=>r.join('\t')).join('\n');try{await navigator.clipboard.writeText(t);toast('Tabel disalin. Tempel di Excel atau Google Sheets.')}catch(e){toast('Tidak bisa menyalin di tampilan ini')}});
+for(const [id,k] of [['sSekolah','sekolah'],['sKelas','kelas'],['sWali','wali'],['sSmt','smt'],['sTa','ta'],['sTier','tier'],['sKey','gkey'],['sModel','gmodel']])
+  $('#'+id).addEventListener('change',e=>{S[k]=e.target.value.trim();saveSet();if(k==='smt'){renderScan();renderRekap()}});
+$('#mLoad').addEventListener('click',async()=>{const m=$('#mMsg');S.gkey=$('#sKey').value.trim();saveSet();if(!S.gkey){m.textContent='Isi API key dulu.';return}
+  m.textContent='Memeriksa…';try{const ms=await listModels();$('#models').innerHTML=ms.map(x=>`<option value="${esc(x)}">`).join('');if(!S.gmodel){S.gmodel=await pickModel();$('#sModel').value=S.gmodel;saveSet()}m.textContent='Key valid. '+ms.length+' model tersedia. Dipakai: '+S.gmodel}catch(e){m.textContent='Gagal: '+(e.message||e)}});
+$('#bkOut').addEventListener('click',()=>{const d=JSON.stringify({app:'rekap-absen',v:1,setelan:{sekolah:S.sekolah,kelas:S.kelas,wali:S.wali,smt:S.smt,ta:S.ta,hari:S.hari},scans:scans.filter(s=>s.status==='ok').map(clean)},null,1);saveFile(('Cadangan rekap absen '+(S.kelas||'')).replace(/[^\p{L}\p{N} ._-]/gu,'-').trim()+'.json',d)});
+$('#bkIn').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const j=JSON.parse(await f.text());if(!Array.isArray(j.scans))throw new Error('Format tidak dikenal');
+    if(j.setelan)Object.assign(S,j.setelan);saveSet();let n=0;
+    for(const s of j.scans){if(!s||!s.id||!Array.isArray(s.siswa))continue;const x={id:String(s.id).replace(/[^\w-]/g,''),bulan:+s.bulan||0,tahun:+s.tahun||0,nama:String(s.nama||''),created:+s.created||Date.now(),by:String(s.by||''),status:'ok',siswa:s.siswa.map(r=>({no:+r.no||0,nis:String(r.nis||''),nama:String(r.nama||''),s:+r.s||0,i:+r.i||0,l:+r.l||0,j:r.j==null?null:+r.j,ragu:!!r.ragu}))};
+      scans=scans.filter(y=>y.id!==x.id);scans.push(x);persist(x);n++}
+    renderAll();toast(n+' bulan dipulihkan')}catch(err){toast('Gagal memulihkan: '+err.message)}});
+$('#wipe').addEventListener('click',async e=>{const b=e.currentTarget;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tekan sekali lagi untuk menghapus';setTimeout(()=>{b.dataset.sure='';b.textContent='Hapus semua data'},4000);return}
+  const ids=scans.map(s=>s.id);scans=[];for(const id of ids){await removeStored(id)}LS.set('rekapAbsen.scans',[]);b.dataset.sure='';b.textContent='Hapus semua data';renderAll();toast('Semua data dihapus')});
+
+/* ---------- init ---------- */
+async function initClaude(){
+  api.mode='claude';renderAll();
+  const use=n=>window.claude.use(n).catch(()=>null);
+  use('sample').then(async s=>{if(s){try{const l=await s.limits();api.sample=l&&l.images===false?null:s}catch(e){api.sample=s}}head();renderSet()});
+  use('downloads').then(d=>{api.dl=d});
+  const [db,us]=await Promise.all([use('db'),use('user')]);
+  if(db&&us){try{api.uid=await us.id();api.db=db;await loadDb()}catch(e){api.db=null;loadLocal();toast('Data akun belum bisa dimuat; memakai data di perangkat ini')}}
+  else loadLocal();
+  renderAll();
+}
+function initGemini(){api.mode='gemini';loadLocal();renderAll()}
+const isClaude=()=>!!(window.claude&&typeof window.claude.use==='function');
+renderAll();
+if(isClaude())initClaude();else setTimeout(()=>isClaude()?initClaude():initGemini(),900);
+}
+</script>
+</body>
+</html>
