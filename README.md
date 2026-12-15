@@ -6,8 +6,16 @@ Foto dibaca dengan Gemini API (kolom NIS, Nama, Sakit, Ijin, Lain-lain, Jumlah),
 ## Cara pakai
 1. Buka halaman GitHub Pages repo ini di Safari (iPhone) atau browser lain.
 2. Buka **Pengaturan**, tempel API key Gemini dari https://aistudio.google.com/apikey, tekan **Cek key & muat daftar model**.
-3. **Scan foto**: pilih/potret foto absen tiap bulan.
+3. **Scan foto**: tekan **Buka kamera**, potret lembar demi lembar (tidak perlu menunggu — tiap foto langsung dibaca di latar, 3 sekaligus), lalu **Selesai**. Bisa juga **Pilih dari galeri** untuk banyak foto sekaligus.
 4. **Periksa**: cocokkan baris yang ditandai kuning dengan foto.
 5. **Rekap semester**: unduh Excel.
 
 API key dan hasil baca hanya disimpan di browser perangkat Anda (localStorage).
+
+## Fitur cepat
+- Kamera langsung di aplikasi, foto bisa ditumpuk; status baca tiap foto tampil di bawah jendela kamera.
+- Pembacaan paralel dengan coba-ulang otomatis bila server Gemini sibuk (HTTP 429/5xx).
+- Layar dijaga tetap menyala selama membaca.
+- Bulan terdeteksi otomatis; foto ganda untuk bulan yang sama → foto terbaru yang dipakai.
+- Bar "langkah berikutnya": Periksa / Lihat rekap / Unduh Excel sekali tekan.
+- Bisa dipasang di layar utama iPhone: Safari → Bagikan → **Tambahkan ke Layar Utama**.
