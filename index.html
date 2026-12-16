@@ -311,10 +311,11 @@ table.rk tfoot td{font-weight:800;border-top:2px solid var(--ink)}
 
     <div class="box" id="boxGemini" hidden>
       <h3>Pembaca foto: Gemini</h3>
-      <p class="small mut" style="margin:0">Buat API key gratis di <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>, lalu tempel di sini. Key hanya disimpan di browser perangkat ini.</p>
+      <p class="small mut" style="margin:0">Buat API key gratis di <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>, lalu tempel di sini. Key hanya disimpan di browser perangkat ini. Akun gratis dibatasi sekitar 5 permintaan per menit; aplikasi otomatis mengantre dan menunggu, jadi foto tidak gagal. Satu foto = 2 permintaan bila "Periksa ulang" aktif. Kalau akun Anda berbayar, naikkan batasnya agar lebih cepat.</p>
       <div class="form" style="margin-top:10px">
         <label>API key Gemini<input id="sKey" type="password" autocomplete="off" placeholder="AIza…"></label>
         <label>Model<input id="sModel" list="models" placeholder="otomatis"><datalist id="models"></datalist></label>
+        <label>Batas permintaan per menit<input id="sRpm" type="number" min="1" max="1000" inputmode="numeric" placeholder="5"></label>
       </div>
       <div class="row"><button id="mLoad">Cek key &amp; muat daftar model</button><span id="mMsg" class="small mut" style="align-self:center"></span></div>
     </div>
@@ -455,7 +456,31 @@ async function prep(file){
     return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('Foto tidak bisa diproses')),'image/jpeg',.88));
   }finally{URL.revokeObjectURL(u)}
 }
-const ask=(blob,prompt,schema)=>api.mode==='claude'?readClaude(blob,prompt):readGemini(blob,prompt,schema);
+const reqLog=[];let gateP=Promise.resolve(),blockUntil=0;
+async function countdown(sc,ms,label){const end=Date.now()+ms;while(Date.now()<end){if(sc){sc.err=label+' ('+Math.ceil((end-Date.now())/1000)+' dtk)…';renderScan()}await sleep(Math.min(1000,Math.max(50,end-Date.now())))}}
+function gate(sc){
+  const p=gateP.then(async()=>{const rpm=Math.max(1,parseInt(S.rpm,10)||5);
+    for(;;){const now=Date.now();if(blockUntil>now){await countdown(sc,blockUntil-now,'Menunggu jatah Gemini');continue}
+      while(reqLog.length&&now-reqLog[0]>=60000)reqLog.shift();
+      if(reqLog.length<rpm){reqLog.push(now);return}
+      await countdown(sc,60000-(now-reqLog[0])+400,'Menunggu jatah Gemini')}});
+  gateP=p.catch(()=>{});return p;
+}
+async function ask(blob,prompt,schema,sc,label){
+  for(let t=0;;t++){
+    try{if(sc){sc.err=label;renderScan()}
+      if(api.mode==='claude')return await readClaude(blob,prompt);
+      if(sc){sc.err='Antre: '+label.replace('…','');renderScan()}
+      await gate(sc);if(sc){sc.err=label;renderScan()}
+      return await readGemini(blob,prompt,schema);
+    }catch(e){
+      if(!e||!e.retry||e.daily||t>=5)throw e;
+      const w=e.wait||Math.min(60000,8000*(t+1));
+      if(api.mode==='gemini')blockUntil=Math.max(blockUntil,Date.now()+w);
+      await countdown(sc,w,'Batas per menit tercapai, otomatis lanjut');
+    }
+  }
+}
 const toB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
 
 /* ---------- readers ---------- */
@@ -480,7 +505,14 @@ async function readGemini(blob,prompt,schema){
   try{r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.gkey},body:JSON.stringify(body)})}
   catch(e){throw new Error('Tidak bisa menghubungi Gemini (cek internet)')}
   const j=await r.json().catch(()=>({}));
-  if(!r.ok){const er=new Error('Gemini: '+((j.error&&j.error.message)||('HTTP '+r.status)));er.retry=r.status===429||r.status>=500;throw er}
+  if(!r.ok){const msg=(j.error&&j.error.message)||('HTTP '+r.status);
+    const daily=r.status===429&&/per ?day|PerDay|daily/i.test(msg+JSON.stringify(j.error&&j.error.details||''));
+    const er=new Error(daily?'Kuota harian Gemini untuk model ini habis. Coba lagi besok, atau ganti model di Pengaturan.':'Gemini: '+msg);
+    er.retry=r.status===429||r.status>=500;er.daily=daily;
+    let sec=0;const ri=((j.error&&j.error.details)||[]).find(d=>d&&d.retryDelay);if(ri)sec=parseFloat(ri.retryDelay);
+    if(!sec){const m=msg.match(/retry in ([\d.]+)\s*s/i);if(m)sec=parseFloat(m[1])}
+    if(sec)er.wait=Math.ceil(sec*1000)+1000;
+    throw er}
   const t=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.thought?'':(p.text||'')).join('');
   return parseJ(t);
 }
@@ -534,21 +566,19 @@ async function addFiles(files){
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function readOne(sc){
   sc.status='read';renderScan();
-  for(let t=0;t<3;t++){
-    try{
-      sc.err='Membaca…';renderScan();
-      const v=norm(await ask(blobs[sc.id],PROMPT,SCHEMA));
-      if(!v.siswa.length)throw new Error('Tidak ada baris siswa yang terbaca. Foto ulang lebih jelas.');
-      if(S.verify!==false){sc.err='Memeriksa ulang posisi baris…';renderScan();
-        try{const ch=mergeVerify(v,await ask(blobs[sc.id],vPrompt(v),VSCHEMA));if(ch)toast(ch+' baris dikoreksi saat pemeriksaan ulang. Cek yang kuning.')}catch(e){}}
-      Object.assign(sc,v,{status:'ok',err:'',by:api.mode});
-      if(sc.bulan&&!sc.tahun)sc.tahun=inferYear(sc.bulan);
-      if(sc.bulan&&kOf(sc)===(S.kelas||'').trim()&&!inView(sc)){S.ta=taOf(sc.bulan,sc.tahun);if(S.smt!=='tahun')S.smt=smtOf(sc.bulan);saveSet();toast('Foto '+BULAN[sc.bulan-1]+' '+sc.tahun+' masuk ke '+perLabel()+'. Tampilan dipindah ke periode itu.')}
-      const old=scans.filter(x=>x!==sc&&x.status==='ok'&&x.bulan&&x.bulan===sc.bulan&&x.tahun===sc.tahun&&kOf(x)===kOf(sc));
-      if(old.length)toast(BULAN[sc.bulan-1]+' sudah ada; foto terbaru yang dipakai. Hapus yang lama bila perlu.');
-      persist(sc);return;
-    }catch(e){if(e&&e.retry&&t<2){sc.err='Antre di server, mencoba lagi…';renderScan();await sleep(6000*(t+1));continue}sc.status='err';sc.err=(e&&e.message)||String(e);return}
-  }
+  try{
+    const v=norm(await ask(blobs[sc.id],PROMPT,SCHEMA,sc,'Membaca…'));
+    if(!v.siswa.length)throw new Error('Tidak ada baris siswa yang terbaca. Foto ulang lebih jelas.');
+    if(S.verify!==false&&v.siswa.some(r=>r.s||r.i||r.l||r.j)){
+      try{const ch=mergeVerify(v,await ask(blobs[sc.id],vPrompt(v),VSCHEMA,sc,'Memeriksa ulang posisi baris…'));if(ch)toast(ch+' baris dikoreksi saat pemeriksaan ulang. Cek yang kuning.')}
+      catch(e){toast('Pemeriksaan ulang dilewati: '+((e&&e.message)||'gagal'))}}
+    Object.assign(sc,v,{status:'ok',err:'',by:api.mode});
+    if(sc.bulan&&!sc.tahun)sc.tahun=inferYear(sc.bulan);
+    if(sc.bulan&&kOf(sc)===(S.kelas||'').trim()&&!inView(sc)){S.ta=taOf(sc.bulan,sc.tahun);if(S.smt!=='tahun')S.smt=smtOf(sc.bulan);saveSet();toast('Foto '+BULAN[sc.bulan-1]+' '+sc.tahun+' masuk ke '+perLabel()+'. Tampilan dipindah ke periode itu.')}
+    const old=scans.filter(x=>x!==sc&&x.status==='ok'&&x.bulan&&x.bulan===sc.bulan&&x.tahun===sc.tahun&&kOf(x)===kOf(sc));
+    if(old.length)toast(BULAN[sc.bulan-1]+' sudah ada; foto terbaru yang dipakai. Hapus yang lama bila perlu.');
+    persist(sc);
+  }catch(e){sc.status='err';sc.err=(e&&e.message)||String(e)}
 }
 function run(){
   let sc;
@@ -650,7 +680,7 @@ function renderScan(){
   const b=$('#nBadge');b.hidden=!tot;b.textContent=tot;
   const busyN=scans.filter(s=>['prep','wait','read'].includes(s.status)).length,errN=scans.filter(s=>s.status==='err').length,okN=vis.length;
   const nb=$('#nextBar');nb.hidden=!(busyN||errN||okN);
-  nb.innerHTML=busyN?`<b><span class="spin" style="border-top-color:var(--y)"></span> Membaca ${busyN} foto… layar dibuat tetap menyala</b>`:
+  nb.innerHTML=busyN?`<b><span class="spin" style="border-top-color:var(--y)"></span> Membaca ${busyN} foto… biarkan aplikasi terbuka, layar dibuat tetap menyala</b>`:
     okN?`<b>${have.size} bulan terbaca (${esc(viewLabel())})${tot?', '+tot+' baris perlu dicek':', semua cocok'}${errN?', '+errN+' gagal':''}.</b>${errN?'<button data-go="retry">Coba lagi yang gagal</button>':''}${tot?'<button data-go="cek">Periksa</button>':''}<button data-go="rekap">Lihat rekap</button><button class="yel" data-go="xls">Unduh Excel</button>`:
     errN?`<b>${errN} foto gagal dibaca.</b><button data-go="retry">Coba lagi</button>`:'';
   camStrip();
@@ -704,7 +734,7 @@ function renderRekap(){
   $('#rk').innerHTML=h;
 }
 function renderSet(){
-  $('#sSekolah').value=S.sekolah;$('#sWali').value=S.walis[S.kelas]||'';$('#sWaliL').textContent='Wali kelas'+(S.kelas?' '+S.kelas:'');$('#sTier').value=S.tier;$('#sVerify').checked=S.verify!==false;$('#sKey').value=S.gkey;$('#sModel').value=S.gmodel;
+  $('#sSekolah').value=S.sekolah;$('#sWali').value=S.walis[S.kelas]||'';$('#sWaliL').textContent='Wali kelas'+(S.kelas?' '+S.kelas:'');$('#sTier').value=S.tier;$('#sRpm').value=S.rpm||'';$('#sVerify').checked=S.verify!==false;$('#sKey').value=S.gkey;$('#sModel').value=S.gmodel;
   $('#boxClaude').hidden=api.mode!=='claude';$('#boxGemini').hidden=api.mode!=='gemini';
   $('#storeNote').textContent=api.db&&api.uid?'Hasil baca tersimpan di akun Claude Anda (hanya Anda yang bisa melihat). Foto tidak disimpan.':'Hasil baca tersimpan di browser perangkat ini. Foto tidak disimpan. Unduh cadangan sebelum ganti perangkat atau menghapus data browser.';
   $('#printBtn').hidden=api.mode!=='gemini';
@@ -825,7 +855,7 @@ $('#pSmt').addEventListener('click',e=>{const b=e.target.closest('[data-smt]');i
 $('#arc').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b){setView(b.dataset.k,b.dataset.ta,b.dataset.s);tab('rekap')}});
 $('#oNote').addEventListener('click',e=>{if(e.target.closest('[data-go]'))tab('arsip')});
 $('#rvKelas').addEventListener('change',e=>{const s=curScan();s.kelas=e.target.value.trim();persist(s);if(!inView(s))toast('Dipindah ke kelas '+(s.kelas||'tanpa nama')+'. Lihat di Arsip.');renderAll()});
-for(const [id,k] of [['sSekolah','sekolah'],['sTier','tier'],['sKey','gkey'],['sModel','gmodel']])
+for(const [id,k] of [['sSekolah','sekolah'],['sTier','tier'],['sKey','gkey'],['sModel','gmodel'],['sRpm','rpm']])
   $('#'+id).addEventListener('change',e=>{S[k]=e.target.value.trim();saveSet()});
 $('#mLoad').addEventListener('click',async()=>{const m=$('#mMsg');S.gkey=$('#sKey').value.trim();saveSet();if(!S.gkey){m.textContent='Isi API key dulu.';return}
   m.textContent='Memeriksa…';try{const ms=await listModels();$('#models').innerHTML=ms.map(x=>`<option value="${esc(x)}">`).join('');if(!S.gmodel){S.gmodel=await pickModel();$('#sModel').value=S.gmodel;saveSet()}m.textContent='Key valid. '+ms.length+' model tersedia. Dipakai: '+S.gmodel}catch(e){m.textContent='Gagal: '+(e.message||e)}});
