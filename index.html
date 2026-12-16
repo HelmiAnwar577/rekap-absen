@@ -180,11 +180,13 @@ table.ed .x{min-height:36px;padding:0 10px;color:var(--bad)}
         <button id="rvRedo">Baca ulang</button>
       </div>
       <div class="rvTop shift">
-        <span class="small" style="font-weight:700;align-self:center;flex-basis:100%">Angka masuk ke siswa yang salah (geser 1 baris)? Pilih rentang barisnya, lalu pindahkan sekaligus:</span>
-        <label>Dari No<input id="shFrom" type="number" min="1" value="1" inputmode="numeric" style="width:4.8em"></label>
-        <label>Sampai No<input id="shTo" type="number" min="1" placeholder="akhir" inputmode="numeric" style="width:5.2em"></label>
-        <button id="shDn">↓ Pindah ke siswa di bawahnya</button>
-        <button id="shUp">↑ Pindah ke siswa di atasnya</button>
+        <span class="small" style="font-weight:700;align-self:center;flex-basis:100%">Angka masuk ke siswa yang salah? Pilih baris yang angkanya salah tempat, lalu pindahkan:</span>
+        <label>Angka di No<input id="shFrom" type="number" min="1" value="1" inputmode="numeric" style="width:4.8em"></label>
+        <label>sampai No<input id="shTo" type="number" min="1" placeholder="akhir" inputmode="numeric" style="width:5.2em"></label>
+        <button id="shUp">▲ Naik 1 baris</button>
+        <button id="shDn">▼ Turun 1 baris</button>
+        <button id="shUndo" hidden>↶ Batalkan</button>
+        <span class="small mut" id="shDesc" style="flex-basis:100%"></span>
       </div>
       <div id="rvHint" class="warnbox" hidden></div>
       <div id="rvNote" class="warnbox" style="border-left-color:var(--i)" hidden></div>
@@ -854,7 +856,7 @@ function offsetHint(s){
   const s0=sc(0),sp=sc(1),sm=sc(-1),b=sp>=sm?1:-1,sb=Math.max(sp,sm);
   return sb>=s0+3&&sb>=2*s0?{off:b,s0,sb}:null;
 }
-function rvSum(s){const hn=offsetHint(s),hb=$('#rvHint');hb.hidden=!hn;hb.innerHTML=hn?`Angka Sakit/Ijin/Lain-lain tampaknya <b>bergeser 1 baris</b>: ${hn.sb} siswa cocok dengan tanda harian bila angkanya dipindah ke siswa ${hn.off>0?'di atasnya':'di bawahnya'}, dibanding ${hn.s0} siswa sekarang. <button data-fixoff="${hn.off}" style="min-height:36px;margin-left:6px">Pindahkan semua</button>`:'';const nt=noteTxt(s),nb=$('#rvNote');nb.hidden=!nt;nb.textContent=nt?'Catatan kegiatan di lembar ini, tidak dihitung sebagai absen: '+nt:'';const t=s.siswa.reduce((a,r)=>(a.s+=r.s,a.i+=r.i,a.l+=r.l,a),{s:0,i:0,l:0});const f=s.siswa.filter(r=>flagOf(r).length).length;
+function rvSum(s){shDesc();$('#shUndo').hidden=!s._undo;const hn=offsetHint(s),hb=$('#rvHint');hb.hidden=!hn;hb.innerHTML=hn?`Angka Sakit/Ijin/Lain-lain tampaknya <b>bergeser 1 baris</b>: ${hn.sb} siswa cocok dengan tanda harian bila angkanya dipindah ke siswa ${hn.off>0?'di atasnya':'di bawahnya'}, dibanding ${hn.s0} siswa sekarang. <button data-fixoff="${hn.off}" style="min-height:36px;margin-left:6px">Pindahkan semua</button>`:'';const nt=noteTxt(s),nb=$('#rvNote');nb.hidden=!nt;nb.textContent=nt?'Catatan kegiatan di lembar ini, tidak dihitung sebagai absen: '+nt:'';const t=s.siswa.reduce((a,r)=>(a.s+=r.s,a.i+=r.i,a.l+=r.l,a),{s:0,i:0,l:0});const f=s.siswa.filter(r=>flagOf(r).length).length;
   $('#rvSum').innerHTML=`<span>${s.siswa.length} siswa</span><span style="color:var(--s)">S ${t.s}</span><span style="color:var(--i)">I ${t.i}</span><span style="color:var(--l)">L ${t.l}</span>${f?`<span style="color:var(--l)">${f} baris perlu dicek</span>`:'<span style="color:var(--i)">Semua cocok</span>'}`}
 
 function renderRekap(){
@@ -981,16 +983,24 @@ $('#rvBulan').addEventListener('change',e=>{const s=curScan();s.bulan=+e.target.
 $('#rvTahun').addEventListener('change',e=>{const s=curScan();s.tahun=+e.target.value||0;persist(s);renderAll()});
 $('#rvZoom').addEventListener('click',()=>{zoom=!zoom;$('#rvPhoto').classList.toggle('zoom',zoom);$('#rvZoom').textContent=zoom?'Perkecil foto':'Perbesar foto'});
 $('#rvAdd').addEventListener('click',()=>{const s=curScan();s.siswa.push({no:(s.siswa.length?Math.max(...s.siswa.map(r=>r.no)):0)+1,nis:'',nama:'',s:0,i:0,l:0,j:null,ragu:false});persist(s);renderReview()});
-function shiftVals(dir,f0,t0){const s=curScan();const from=f0||Math.max(1,parseInt($('#shFrom').value,10)||1),to=t0||parseInt($('#shTo').value,10)||1e9;
-  const rows=s.siswa.filter(r=>r.no>=from&&r.no<=to).sort((a,b)=>a.no-b.no);if(!rows.length)return;
-  const vals=rows.map(r=>({s:r.s,i:r.i,l:r.l,j:r.j})),z={s:0,i:0,l:0,j:null};
-  const lost=dir>0?vals[vals.length-1]:vals[0];
-  const nv=dir>0?[z,...vals.slice(0,-1)]:[...vals.slice(1),z];
-  rows.forEach((r,k)=>{Object.assign(r,nv[k]);delete r.prev;r.ragu=false});
-  persist(s);renderReview();renderScan();
-  toast('Angka No '+from+(to<1e9?'–'+to:' ke bawah')+' dipindah '+(dir>0?'turun':'naik')+' 1 baris'+(lost.s||lost.i||lost.l?'. Perhatian: angka di ujung tabel terbuang, cek lagi.':'.'));
+function shRange(f0,t0){const s=curScan();const nos=s.siswa.map(r=>r.no),mx=Math.max(...nos),mn=Math.min(...nos);
+  const from=Math.max(mn,f0||parseInt($('#shFrom').value,10)||mn),to=Math.min(mx,t0||parseInt($('#shTo').value,10)||mx);return {s,from,to,mx,mn}}
+function shDesc(){const s=curScan();if(!s||!s.siswa.length){$('#shDesc').textContent='';return}const {from,to}=shRange();
+  $('#shDesc').textContent=from>to?'':`▲ Naik: angka No ${from}–${to} pindah ke No ${from-1}–${to-1}.  ▼ Turun: pindah ke No ${from+1}–${to+1}.`}
+function shiftVals(dir,f0,t0){
+  const {s,from,to}=shRange(f0,t0);if(from>to)return;
+  s._undo=JSON.stringify(s.siswa.map(r=>({s:r.s,i:r.i,l:r.l,j:r.j,prev:r.prev,ragu:r.ragu,okMark:r.okMark,okSum:r.okSum})));
+  const by=new Map(s.siswa.map(r=>[r.no,r])),z={s:0,i:0,l:0,j:null},moved=[];
+  for(let no=from;no<=to;no++){const r=by.get(no);moved.push([no,r?{s:r.s,i:r.i,l:r.l,j:r.j}:z]);if(r)Object.assign(r,z)}
+  const edge=dir<0?from-1:to+1,er=by.get(edge),over=er&&(er.s||er.i||er.l)&&!(edge>=from&&edge<=to);
+  let lost=false;
+  for(const [no,v] of moved){const d=by.get(no+dir);if(d){Object.assign(d,v);delete d.prev;d.ragu=false;d.okSum=false}else if(v.s||v.i||v.l)lost=true}
+  persist(s);renderReview();renderScan();$('#shUndo').hidden=false;
+  toast(`Angka No ${from}–${to} dipindah ke No ${from+dir}–${to+dir}.`+(over?` Angka lama di No ${edge} tertimpa.`:'')+(lost?' Ada angka di ujung tabel yang tidak punya tujuan.':'')+' Tekan "Batalkan" bila salah.');
 }
+function undoShift(){const s=curScan();if(!s||!s._undo)return;const u=JSON.parse(s._undo);s.siswa.forEach((r,k)=>{const x=u[k];if(!x)return;Object.assign(r,{s:x.s,i:x.i,l:x.l,j:x.j,ragu:x.ragu,okMark:x.okMark,okSum:x.okSum});if(x.prev)r.prev=x.prev;else delete r.prev});delete s._undo;persist(s);renderReview();renderScan();$('#shUndo').hidden=true;toast('Pemindahan dibatalkan')}
 $('#rvHint').addEventListener('click',e=>{const b=e.target.closest('[data-fixoff]');if(b)shiftVals(+b.dataset.fixoff>0?-1:1,1,1e9)});
+$('#shUndo').addEventListener('click',undoShift);$('#shFrom').addEventListener('input',shDesc);$('#shTo').addEventListener('input',shDesc);
 $('#shDn').addEventListener('click',()=>shiftVals(1));$('#shUp').addEventListener('click',()=>shiftVals(-1));
 $('#rvRedo').addEventListener('click',()=>{const s=curScan();if(!blobs[s.id])return;s.status='wait';tab('scan');run()});
 $('#rvBody').addEventListener('input',e=>{const t=e.target,f=t.dataset.f;if(!f)return;const tr=t.closest('tr'),k=+tr.dataset.k,s=curScan(),r=s.siswa[k];
