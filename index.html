@@ -78,6 +78,8 @@ main section[hidden]{display:none}
 .acts .btn,.acts button{min-height:56px;font-size:17px;padding:0 20px;position:relative;overflow:hidden;flex:1 1 200px}
 .acts input{position:absolute;inset:0;opacity:0;cursor:pointer;min-height:0;font-size:0}
 .acts svg{width:22px;height:22px;flex:none}
+details>summary{list-style:none}details>summary::-webkit-details-marker{display:none}details>summary::before{content:'▸';margin-right:6px;font-size:12px}details[open]>summary::before{content:'▾'}
+.tips{margin-top:8px;font-size:14px}.tips summary{cursor:pointer;font-weight:700;color:var(--mut);min-height:32px;display:flex;align-items:center}.tips ul{margin:4px 0 0;padding-left:20px}.tips li{margin:3px 0}
 .mode{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:14px}.mode .seg{flex:1 1 260px;background:var(--bg)}
 .next{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--ink);color:var(--bg);border-radius:14px;padding:14px 16px;margin-top:16px}
 .next b{flex:1 1 220px}
@@ -108,12 +110,20 @@ main section[hidden]{display:none}
     <div class="drop">
       <div>
         <h2>Scan absen</h2>
-        <p class="mut" style="margin:0">Potret lembar demi lembar tanpa menunggu: tiap foto langsung dibaca sambil Anda memotret berikutnya. Satu foto untuk satu bulan; kolom <b>No, NIS, Nama</b> sampai <b>Sakit, Ijin, Lain-lain, Jumlah</b> harus ikut terfoto.</p>
+        <p class="mut" style="margin:0">Satu foto untuk satu bulan. Boleh memotret beberapa lembar berturut-turut.</p>
         <div class="mode" role="group" aria-label="Mode baca">
           <span class="small" style="font-weight:700">Mode baca</span>
-          <div class="seg" id="mSeg"><button data-mode="fast">Cepat · 1× baca</button><button data-mode="slow">Teliti · 2× baca</button></div>
+          <div class="seg" id="mSeg"><button data-mode="slow">Teliti</button><button data-mode="fast">Cepat</button></div>
           <span class="small mut" id="mHint"></span>
         </div>
+        <details class="tips"><summary>Tips foto &amp; arti mode</summary>
+          <ul>
+            <li>Foto <b>seluruh lembar</b>: dari nama sampai kolom Jumlah, termasuk tulisan "Bulan / Tahun".</li>
+            <li>Kertas rata, terang, tanpa bayangan. Foto tegak atau mendatar sama-sama boleh.</li>
+            <li><b>Teliti</b>: paling akurat, cocok untuk semua foto. Butuh 2× kuota.</li>
+            <li><b>Cepat</b>: hemat kuota, khusus foto mendatar. Foto tegak otomatis dibaca Teliti.</li>
+          </ul>
+        </details>
         <div class="acts">
           <button class="yel" id="camBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Buka kamera</button>
           <label class="btn yel" id="camLbl" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Ambil foto<input id="fileCam" type="file" accept="image/*" capture="environment" aria-label="Ambil foto dengan kamera"></label>
@@ -149,7 +159,8 @@ main section[hidden]{display:none}
 .photo img{display:block;width:100%}
 .photo.zoom img{width:260%}
 .photo .none{padding:24px;color:var(--mut)}
-.shift{background:var(--card);border-radius:12px;padding:10px 12px}
+.shift{background:var(--card);border-radius:12px;padding:10px 12px;margin-top:6px}
+.shiftbox{margin:-4px 0 14px}.shiftbox summary{cursor:pointer;font-weight:700;font-size:14px;min-height:36px;display:flex;align-items:center}
 table.ed{border-collapse:collapse;width:100%}
 table.ed th{font-size:13px;text-align:left;color:var(--mut);padding:6px 4px;border-bottom:2px solid var(--ink);white-space:nowrap}
 table.ed td{padding:3px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
@@ -179,15 +190,15 @@ table.ed .x{min-height:36px;padding:0 10px;color:var(--bad)}
         <button id="rvAdd">+ Baris</button>
         <button id="rvRedo">Baca ulang</button>
       </div>
+      <details class="shiftbox" id="shBox"><summary>Angka masuk ke siswa yang salah?</summary>
       <div class="rvTop shift">
-        <span class="small" style="font-weight:700;align-self:center;flex-basis:100%">Angka masuk ke siswa yang salah? Pilih baris yang angkanya salah tempat, lalu pindahkan:</span>
         <label>Angka di No<input id="shFrom" type="number" min="1" value="1" inputmode="numeric" style="width:4.8em"></label>
         <label>sampai No<input id="shTo" type="number" min="1" placeholder="akhir" inputmode="numeric" style="width:5.2em"></label>
         <button id="shUp">▲ Naik 1 baris</button>
         <button id="shDn">▼ Turun 1 baris</button>
         <button id="shUndo" hidden>↶ Batalkan</button>
         <span class="small mut" id="shDesc" style="flex-basis:100%"></span>
-      </div>
+      </div></details>
       <div id="rvHint" class="warnbox" hidden></div>
       <div id="rvNote" class="warnbox" style="border-left-color:var(--i)" hidden></div>
       <div class="rvGrid">
@@ -195,7 +206,12 @@ table.ed .x{min-height:36px;padding:0 10px;color:var(--bad)}
         <div>
           <div class="rvSum" id="rvSum"></div>
           <div class="scroll"><table class="ed"><thead><tr><th>No</th><th>NIS</th><th>Nama</th><th style="color:var(--s)">S</th><th style="color:var(--i)">I</th><th style="color:var(--l)">L</th><th>Tanda di<br>kolom tanggal</th><th>Jumlah<br>di kertas</th><th>Catatan</th><th></th></tr></thead><tbody id="rvBody"></tbody></table></div>
-          <p class="small mut">Perubahan tersimpan otomatis. <b>Jumlah di kertas</b> hanya menyalin tulisan guru (kosong = tidak ditulis); total di rekap selalu dihitung dari S+I+L. Baris kuning: S+I+L tidak sama dengan Jumlah di kertas, ada tanda S/I/A di kolom tanggal yang tidak tercatat, atau pembaca ragu. Cocokkan dengan foto, perbaiki angkanya, lalu tekan <b>OK</b>.</p>
+          <p class="small mut" style="margin-bottom:4px">Baris <b>kuning</b> perlu dicocokkan dengan foto. Perbaiki angkanya bila perlu, lalu tekan <b>OK</b>. Tersimpan otomatis.</p>
+          <details class="tips"><summary>Kenapa baris jadi kuning?</summary><ul>
+            <li>S+I+L tidak sama dengan Jumlah yang ditulis guru.</li>
+            <li>Ada tanda S/I/A di kolom tanggal yang tidak tercatat di ringkasan.</li>
+            <li>Pembaca ragu, atau bacaan kedua berbeda dengan yang pertama.</li>
+            <li>"Jumlah di kertas" hanya menyalin tulisan guru; total rekap selalu dihitung dari S+I+L.</li></ul></details>
         </div>
       </div>
     </div>
@@ -388,6 +404,7 @@ const NOW=new Date(),TODAY_TA=taOf(NOW.getMonth()+1,NOW.getFullYear());
 const S=Object.assign({sekolah:'SMK YPE Cilacap',kelas:'',walis:{},smt:smtOf(NOW.getMonth()+1),ta:TODAY_TA,tier:'complex',gkey:'',gmodel:'',hari:{},sort:'nis'},LS.get('rekapAbsen.set',{}));
 if(!S.walis)S.walis={};if(S.wali&&S.kelas&&!S.walis[S.kelas])S.walis[S.kelas]=S.wali;
 if(!/^\d{4}\/\d{4}$/.test(S.ta||''))S.ta=TODAY_TA;
+S.verify=true;
 const saveSet=()=>{LS.set('rekapAbsen.set',S);head()};
 let scans=[];const imgs={};const blobs={};const origs={};let cur=null,zoom=false;
 const api={mode:'',sample:null,db:null,uid:null,dl:null};
@@ -696,19 +713,21 @@ async function restorePending(){const all=await idbOp('readonly',st=>st.getAll()
 async function readOne(sc){
   sc.status='read';sc.cancel=false;sc.ctl=new AbortController();renderScan();
   try{
-    let fcrop=null;if(S.verify===false){try{const d=await imgSize(blobs[sc.id]);if(d.w>=d.h*1.05)fcrop=await labeledCrop(origs[sc.id]||blobs[sc.id],null,0)}catch(e){}}
+    let land=false;try{const d=await imgSize(blobs[sc.id]);land=d.w>=d.h*1.05}catch(e){}
+    const thor=S.verify!==false||!land;
+    let fcrop=null;if(!thor){try{fcrop=await labeledCrop(origs[sc.id]||blobs[sc.id],null,0)}catch(e){}}
     const fl=fcrop&&fcrop.n;
     const raw=await ask(fcrop?[blobs[sc.id],fcrop.blob]:blobs[sc.id],fl?PROMPT+'\n\n'+LABEL_TXT+'\nUse the red-numbered ringkasan as the authoritative source for the summary values; still fill siswa with names, NIS and hari.\nAdd "label_pertama" and "ringkasan" to the JSON.':fcrop?PROMPT+'\n\nIMAGE 2 is an enlarged, contrast-enhanced crop of the right part of the same photo. Use it to read small or faint handwritten digits.':PROMPT,fl?FSCHEMA:SCHEMA,sc,'Membaca…');
     const v=norm(raw);
     if(fl){const ch=mergeLabels(v,raw,fcrop.n,false);v.lab=ch>=0}
     if(!v.siswa.length)throw new Error('Tidak ada baris siswa yang terbaca. Foto ulang lebih jelas.');
-    if(S.verify!==false){
+    if(thor){
       const src=origs[sc.id]||blobs[sc.id];
       if(v.putar){try{const rb=await rotBlob(blobs[sc.id],v.putar);blobs[sc.id]=rb;if(imgs[sc.id])URL.revokeObjectURL(imgs[sc.id]);imgs[sc.id]=URL.createObjectURL(rb);idbPut(sc)}catch(e){}}
       let crop=null;try{crop=await labeledCrop(src,v.kotak,v.putar)}catch(e){}
       if(crop&&crop.n){try{const ch=mergeLabels(v,await ask([blobs[sc.id],crop.blob],vPrompt(v),VSCHEMA,sc,'Membaca ulang kolom angka bernomor…'),crop.n,true);if(ch>0)toast(ch+' baris dikoreksi lewat baris bernomor. Cek yang kuning.');v.lab=ch>=0}
       catch(e){if(e&&(e.stop||sc.cancel))throw e;toast('Pemeriksaan ulang dilewati: '+((e&&e.message)||'gagal'))}}}
-    if(v.putar&&S.verify===false){try{const rb=await rotBlob(blobs[sc.id],v.putar);blobs[sc.id]=rb;if(imgs[sc.id])URL.revokeObjectURL(imgs[sc.id]);imgs[sc.id]=URL.createObjectURL(rb)}catch(e){}}
+    if(v.putar&&!thor){try{const rb=await rotBlob(blobs[sc.id],v.putar);blobs[sc.id]=rb;if(imgs[sc.id])URL.revokeObjectURL(imgs[sc.id]);imgs[sc.id]=URL.createObjectURL(rb)}catch(e){}}
     delete v.kotak;delete v.putar;Object.assign(sc,v,{status:'ok',err:'',by:api.mode});
     if(sc.bulan&&!sc.tahun)sc.tahun=inferYear(sc.bulan);
     if(sc.bulan&&kOf(sc)===(S.kelas||'').trim()&&!inView(sc)){S.ta=taOf(sc.bulan,sc.tahun);if(S.smt!=='tahun')S.smt=smtOf(sc.bulan);saveSet();toast('Foto '+BULAN[sc.bulan-1]+' '+sc.tahun+' masuk ke '+perLabel()+'. Tampilan dipindah ke periode itu.')}
@@ -855,7 +874,7 @@ function offsetHint(s){
   const s0=sc(0),sp=sc(1),sm=sc(-1),b=sp>=sm?1:-1,sb=Math.max(sp,sm);
   return sb>=s0+3&&sb>=2*s0?{off:b,s0,sb}:null;
 }
-function rvSum(s){shDesc();$('#shUndo').hidden=!s._undo;const hn=offsetHint(s),hb=$('#rvHint');hb.hidden=!hn;hb.innerHTML=hn?`Angka Sakit/Ijin/Lain-lain tampaknya <b>bergeser 1 baris</b>: ${hn.sb} siswa cocok dengan tanda harian bila angkanya dipindah ke siswa ${hn.off>0?'di atasnya':'di bawahnya'}, dibanding ${hn.s0} siswa sekarang. <button data-fixoff="${hn.off}" style="min-height:36px;margin-left:6px">Pindahkan semua</button>`:'';const nt=noteTxt(s),nb=$('#rvNote');nb.hidden=!nt;nb.textContent=nt?'Catatan kegiatan di lembar ini, tidak dihitung sebagai absen: '+nt:'';const t=s.siswa.reduce((a,r)=>(a.s+=r.s,a.i+=r.i,a.l+=r.l,a),{s:0,i:0,l:0});const f=s.siswa.filter(r=>flagOf(r).length).length;
+function rvSum(s){shDesc();$('#shUndo').hidden=!s._undo;if(s._undo)$('#shBox').open=true;const hn=offsetHint(s),hb=$('#rvHint');hb.hidden=!hn;hb.innerHTML=hn?`Angka Sakit/Ijin/Lain-lain tampaknya <b>bergeser 1 baris</b>: ${hn.sb} siswa cocok dengan tanda harian bila angkanya dipindah ke siswa ${hn.off>0?'di atasnya':'di bawahnya'}, dibanding ${hn.s0} siswa sekarang. <button data-fixoff="${hn.off}" style="min-height:36px;margin-left:6px">Pindahkan semua</button>`:'';const nt=noteTxt(s),nb=$('#rvNote');nb.hidden=!nt;nb.textContent=nt?'Catatan kegiatan di lembar ini, tidak dihitung sebagai absen: '+nt:'';const t=s.siswa.reduce((a,r)=>(a.s+=r.s,a.i+=r.i,a.l+=r.l,a),{s:0,i:0,l:0});const f=s.siswa.filter(r=>flagOf(r).length).length;
   $('#rvSum').innerHTML=`<span>${s.siswa.length} siswa</span><span style="color:var(--s)">S ${t.s}</span><span style="color:var(--i)">I ${t.i}</span><span style="color:var(--l)">L ${t.l}</span>${f?`<span style="color:var(--l)">${f} baris perlu dicek</span>`:'<span style="color:var(--i)">Semua cocok</span>'}`}
 
 function renderRekap(){
@@ -909,7 +928,7 @@ function renderArsip(){
     return `<div><h3>${x.kelas?'Kelas '+esc(x.kelas):'Tanpa nama kelas'} · ${esc(x.ta)}</h3><div class="ms">${[7,8,9,10,11,12,0,1,2,3,4,5,6].map(m=>m?`<span class="${x.m.has(m)?'on':''}">${BS[m-1]}</span>`:'<i></i>').join('')}</div><div class="bt"><button ${a} data-s="ganjil" class="${cur&&S.smt==='ganjil'?'on':''}">Ganjil ${gj}/6</button><button ${a} data-s="genap" class="${cur&&S.smt==='genap'?'on':''}">Genap ${gp}/6</button><button ${a} data-s="tahun" class="${cur&&S.smt==='tahun'?'on':''}">Setahun</button></div></div>`}).join('');
 }
 function setView(k,ta,smt){if(k!=null)S.kelas=k;if(ta)S.ta=ta;if(smt)S.smt=smt;cur=null;saveSet();renderAll()}
-function renderMode(){const f=S.verify===false;document.querySelectorAll('#mSeg button').forEach(b=>b.classList.toggle('on',(b.dataset.mode==='fast')===f));$('#mHint').textContent=f?'Lebih cepat & hemat kuota. Periksa baris kuning lebih teliti.':'Paling akurat: mencegah angka geser baris. ±2× lebih lama.';const c=$('#sVerify');if(c)c.checked=!f}
+function renderMode(){const f=S.verify===false;document.querySelectorAll('#mSeg button').forEach(b=>b.classList.toggle('on',(b.dataset.mode==='fast')===f));$('#mHint').textContent=f?'Hemat kuota. Foto tegak tetap dibaca Teliti.':'Paling akurat, untuk semua foto.';const c=$('#sVerify');if(c)c.checked=!f}
 function renderAll(){camButtons();renderMode();renderBar();renderArsip();head();renderScan();renderReview();renderRekap();renderSet()}
 
 /* ---------- export ---------- */
