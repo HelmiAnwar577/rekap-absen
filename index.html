@@ -436,71 +436,83 @@ TASK:
 7. Set ragu=true for any row where you are unsure about a number, the NIS, or the row alignment.
 8. "catatan": every activity note you found, as {"teks": the words, "hari": [the day numbers it covers]}. Empty list if none.
 9. "putar": how many degrees the photo must be rotated CLOCKWISE so that the sheet reads upright (0, 90, 180 or 270). Photos are often taken in portrait with the sheet sideways.
-10. "kotak": the bounding box of the right page's summary table (columns Sakit, Ijin, Lain-lain, Jumlah, from their header row down to the last student row) as [ymin, xmin, ymax, xmax], each 0-1000 relative to the image size.
+10. "kotak": the bounding box of the right page's summary table (columns Sakit, Ijin, Lain-lain, Jumlah, from their header row down to the JUMLAH / Presensi footer at the bottom of the table) as [ymin, xmin, ymax, xmax], each 0-1000 relative to the image size.
 
 FORMAT:
 {"bulan":7,"tahun":2026,"hari_mulai":28,"putar":0,"catatan":[],"kotak":[180,560,930,880],"siswa":[{"no":1,"nis":"16493","nama":"Aira Zalfa Kharisma","hari":". . . S","sakit":1,"ijin":0,"lain":0,"jumlah":1,"ragu":false}]}`;
 const SCHEMA={type:'OBJECT',properties:{bulan:{type:'INTEGER'},tahun:{type:'INTEGER'},hari_mulai:{type:'INTEGER'},putar:{type:'INTEGER'},catatan:{type:'ARRAY',items:{type:'OBJECT',properties:{teks:{type:'STRING'},hari:{type:'ARRAY',items:{type:'INTEGER'}}}}},kotak:{type:'ARRAY',items:{type:'INTEGER'}},siswa:{type:'ARRAY',items:{type:'OBJECT',properties:{no:{type:'INTEGER'},nis:{type:'STRING'},nama:{type:'STRING'},hari:{type:'STRING'},sakit:{type:'INTEGER'},ijin:{type:'INTEGER'},lain:{type:'INTEGER'},jumlah:{type:'INTEGER',nullable:true},ragu:{type:'BOOLEAN'}},required:['no','nis','nama','sakit','ijin','lain','ragu']}}},required:['bulan','tahun','siswa']};
 
 const LABEL_TXT=`IMAGE 2 is an enlarged crop of the summary columns (Sakit, Ijin, Lain-lain, Jumlah) of the same sheet, rotated upright. The app has detected the printed row lines and drawn them in thin RED, with a RED row number in the left margin of every row strip. Use these red numbers instead of counting rows yourself:
-- "label_pertama": the red number of the FIRST STUDENT ROW, i.e. the first ruled row directly under the column header (the row of student No. 1).
+- The same red number is written on BOTH sides of each strip (left and right margin); follow the red lines, which trace the printed row lines even where the paper curves.
+- "label_pertama": the red number of the FIRST STUDENT ROW, i.e. the first strip directly BELOW the column header (the row of student No. 1). The header strip(s) contain the printed words "Sakit", "Ijin", "Lain-lain", "Jumlah" and are NEVER student rows; strips above the header are not student rows either. Row 1 is often completely empty — it still counts as the first student row.
+- "label_terakhir": the red number of the LAST printed row of the table (row 48), the strip directly above the footer "JUMLAH / Presensi / Sakit / Ijin". Use 0 if the footer is not visible.
 - "ringkasan": for EVERY red-numbered strip that contains any handwritten value in Sakit, Ijin, Lain-lain or Jumlah, report {"label": red number, "sakit", "ijin", "lain", "jumlah"}. Read only what is handwritten inside that strip, between its two red lines; blank cells are 0 (jumlah null). A handwritten 1 is often only a short thin or faint stroke — do not miss it, and do not count printed column borders. Never adjust values so that Sakit+Ijin+Lain-lain equals Jumlah; the teacher's numbers often do not add up. Ignore the header and the footer rows (JUMLAH / Presensi).`;
-const vPrompt=v=>`You are re-reading the summary columns of THIS Indonesian attendance sheet photo.\n\n${LABEL_TXT}\n\nFORMAT: {"label_pertama":1,"ringkasan":[{"label":3,"sakit":2,"ijin":0,"lain":1,"jumlah":3}]}`;
+const vPrompt=v=>`You are re-reading the summary columns of THIS Indonesian attendance sheet photo.\n\n${LABEL_TXT}\n\nFORMAT: {"label_pertama":3,"label_terakhir":50,"ringkasan":[{"label":5,"sakit":2,"ijin":0,"lain":1,"jumlah":3}]}`;
 const RSCHEMA={type:'ARRAY',items:{type:'OBJECT',properties:{label:{type:'INTEGER'},sakit:{type:'INTEGER'},ijin:{type:'INTEGER'},lain:{type:'INTEGER'},jumlah:{type:'INTEGER',nullable:true}},required:['label','sakit','ijin','lain']}};
-const VSCHEMA={type:'OBJECT',properties:{label_pertama:{type:'INTEGER'},ringkasan:RSCHEMA},required:['label_pertama','ringkasan']};
-const FSCHEMA=JSON.parse(JSON.stringify(SCHEMA));FSCHEMA.properties.label_pertama={type:'INTEGER'};FSCHEMA.properties.ringkasan=RSCHEMA;
+const VSCHEMA={type:'OBJECT',properties:{label_pertama:{type:'INTEGER'},label_terakhir:{type:'INTEGER'},ringkasan:RSCHEMA},required:['label_pertama','ringkasan']};
+const FSCHEMA=JSON.parse(JSON.stringify(SCHEMA));FSCHEMA.properties.label_pertama={type:'INTEGER'};FSCHEMA.properties.label_terakhir={type:'INTEGER'};FSCHEMA.properties.ringkasan=RSCHEMA;
 function mergeLabels(v,w,maxLabel,flag){
   const n=x=>{const k=parseInt(x,10);return Number.isFinite(k)&&k>0?k:0};
   const lp=n(w&&w.label_pertama);if(!lp||lp>maxLabel)return -1;
+  const lt=n(w&&w.label_terakhir);v.alignWarn=!!(lt&&lt<=maxLabel&&lt-lp+1!==48);
   const m=new Map();for(const b of (w&&w.ringkasan)||[]){const lb=n(b.label);if(lb>=lp)m.set(lb-lp+1,b)}
   let ch=0;
   for(const r of v.siswa){const b=m.get(r.no);const s=b?n(b.sakit):0,i=b?n(b.ijin):0,l=b?n(b.lain):0,j=b&&b.jumlah!=null&&b.jumlah!==''?n(b.jumlah):null;
-    if(s!==r.s||i!==r.i||l!==r.l){if(flag){r.prev={s:r.s,i:r.i,l:r.l,j:r.j};r.ragu=true}r.s=s;r.i=i;r.l=l;r.j=j;ch++}else if(j!==r.j)r.j=j}
+    if(s!==r.s||i!==r.i||l!==r.l){if(flag){r.prev={s:r.s,i:r.i,l:r.l,j:r.j};r.ragu=true}r.s=s;r.i=i;r.l=l;r.j=j;ch++}else if(j!==r.j)r.j=j;
+    if(v.alignWarn&&(r.s||r.i||r.l))r.ragu=true}
   return ch;
 }
 function labelRows(src){
   const W=src.width,H=src.height,sw=Math.min(420,W),k=sw/W,sh=Math.round(H*k);
   const t=document.createElement('canvas');t.width=sw;t.height=sh;const tx=t.getContext('2d');tx.drawImage(src,0,0,sw,sh);
-  const d=tx.getImageData(0,0,sw,sh).data,L=new Float32Array(sw*sh);
-  for(let i=0,j=0;i<d.length;i+=4,j++)L[j]=(d[i]*77+d[i+1]*150+d[i+2]*29)/256;
-  // integral image for local mean
+  const d=tx.getImageData(0,0,sw,sh).data,L=new Float32Array(sw*sh),SAT=new Uint8Array(sw*sh);
+  for(let i=0,j=0;i<d.length;i+=4,j++){L[j]=(d[i]*77+d[i+1]*150+d[i+2]*29)/256;SAT[j]=Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2])}
   const I=new Float64Array((sw+1)*(sh+1));
   for(let y=0;y<sh;y++){let row=0;for(let x=0;x<sw;x++){row+=L[y*sw+x];I[(y+1)*(sw+1)+x+1]=I[y*(sw+1)+x+1]+row}}
   const srt=Array.from(L).filter((_,i)=>i%7===0).sort((a,b)=>a-b),paper=srt[Math.floor(srt.length*.8)];
   const R=12,D=new Uint8Array(sw*sh),P=new Uint8Array(sw*sh);
   for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){const x0=Math.max(0,x-R),x1=Math.min(sw,x+R+1),y0=Math.max(0,y-R),y1=Math.min(sh,y+R+1);
-    const m=(I[y1*(sw+1)+x1]-I[y0*(sw+1)+x1]-I[y1*(sw+1)+x0]+I[y0*(sw+1)+x0])/((x1-x0)*(y1-y0));
-    P[y*sw+x]=m>paper*0.72?1:0;D[y*sw+x]=(P[y*sw+x]&&L[y*sw+x]<m*0.86)?1:0}
-  // paper columns: mean brightness high-ish; skip dark background columns and vertical rules
+    const m=(I[y1*(sw+1)+x1]-I[y0*(sw+1)+x1]-I[y1*(sw+1)+x0]+I[y0*(sw+1)+x0])/((x1-x0)*(y1-y0)),j=y*sw+x;
+    P[j]=(m>paper*0.35&&m>45&&SAT[j]<90)?1:0;D[j]=(P[j]&&L[j]<m*0.86)?1:0}
   const colOk=new Uint8Array(sw);for(let x=0;x<sw;x++){let pp=0,dk=0;for(let y=0;y<sh;y++){pp+=P[y*sw+x];dk+=D[y*sw+x]}colOk[x]=(pp>sh*0.3&&dk<pp*0.35)?1:0}
-  // per row: is it on paper? (bright)
-  let best=null;
-  for(let s=-0.06;s<=0.0601;s+=0.003){
-    const prof=new Float32Array(sh),cnt=new Float32Array(sh);
-    for(let x=0;x<sw;x+=2){if(!colOk[x])continue;const off=s*x;for(let y=0;y<sh;y++){const yy=Math.round(y+off);if(yy<0||yy>=sh)continue;const j=yy*sw+x;if(!P[j])continue;cnt[y]++;prof[y]+=D[j]}}
-    let sq=0;for(let y=0;y<sh;y++){prof[y]=cnt[y]>8?prof[y]/cnt[y]:0;sq+=prof[y]*prof[y]}
-    if(!best||sq>best.sq)best={s,prof,sq};
+  const xs=[];for(let x=Math.round(sw*0.06);x<sw*0.94;x+=2)if(colOk[x])xs.push(x);
+  const prof=(s,ya,yb)=>{const p=new Float32Array(yb-ya),c=new Float32Array(yb-ya);
+    for(const x of xs){const off=s*x;for(let y=ya;y<yb;y++){const yy=Math.round(y+off);if(yy<0||yy>=sh)continue;const j=yy*sw+x;if(!P[j])continue;c[y-ya]++;p[y-ya]+=D[j]}}
+    const cm=Math.max(8,xs.length*0.45);for(let i=0;i<p.length;i++)p[i]=c[i]>cm?p[i]/c[i]:0;return p};
+  const bh=Math.max(40,Math.round(sh/7)),cand=[];
+  for(let ya=0;ya<sh;ya+=Math.round(bh/2)){const yb=Math.min(sh,ya+bh);if(yb-ya<20)break;
+    let best=null;for(let s=-0.08;s<=0.0801;s+=0.004){const p=prof(s,ya,yb);let q=0;for(const v of p)q+=v*v;if(!best||q>best.q)best={s,p,q}}
+    const p=best.p;for(let y=1;y<p.length-1;){if(p[y]>=0.36){let e=y,m=y;while(e<p.length&&p[e]>=0.25){if(p[e]>p[m])m=e;e++}cand.push({y:ya+m,s:best.s,v:p[m]});y=e+1}else y++}
   }
-  const p=best.prof,lines=[];
-  for(let y=1;y<sh-1;){if(p[y]>=0.36){let e=y,m=y;while(e<sh&&p[e]>=0.25){if(p[e]>p[m])m=e;e++}lines.push(m);y=e+1}else y++}
-  const gaps=[];for(let i=1;i<lines.length;i++)gaps.push(lines[i]-lines[i-1]);
+  cand.sort((a,b)=>a.y-b.y);
+  let lines=[];for(const c of cand){const l=lines[lines.length-1];if(l&&c.y-l.y<6){if(c.v>l.v)lines[lines.length-1]=c}else lines.push(c)}
+  const gaps=[];for(let i=1;i<lines.length;i++)gaps.push(lines[i].y-lines[i-1].y);
   const sg=gaps.slice().sort((a,b)=>a-b),med=sg[Math.floor(sg.length/2)]||0;
-  const ln=[lines[0]];for(let i=1;i<lines.length;i++){if(lines[i]-ln[ln.length-1]<0.55*med)continue;ln.push(lines[i])}
+  // follow each line across the table in 5 column groups (handles curved paper)
+  const G=5,groups=[];for(let g=0;g<G;g++){const a=sw*(0.06+0.88*g/G),b=sw*(0.06+0.88*(g+1)/G);groups.push(xs.filter(x=>x>=a&&x<b))}
+  const rr=Math.max(2,Math.round(med*0.3));
+  for(const l of lines){l.pts=[];let prevY=null;
+    for(const X of groups){if(X.length<3)continue;const xm=X.reduce((a,b)=>a+b,0)/X.length;const base=prevY!=null?prevY.y+l.s*(xm-prevY.x):l.y+l.s*xm;
+      let bd=0,bv=-1;for(let dd=-rr;dd<=rr;dd++){let v=0,c=0;for(const x of X){const yy=Math.round(base+l.s*(x-xm)+dd);if(yy<0||yy>=sh)continue;const j=yy*sw+x;if(!P[j])continue;c++;v+=D[j]}v=c?v/c:0;if(v>bv+1e-6||(Math.abs(v-bv)<1e-6&&Math.abs(dd)<Math.abs(bd))){bv=v;bd=dd}}
+      const y=bv>=0.3?base+bd:base;l.pts.push({x:xm,y});prevY={x:xm,y}}
+    if(!l.pts.length)l.pts=[{x:0,y:l.y},{x:sw,y:l.y+l.s*sw}]}
+  const yAt=(l,x)=>{const p=l.pts;if(p.length===1)return p[0].y+l.s*(x-p[0].x);let i=0;while(i<p.length-2&&x>p[i+1].x)i++;const a=p[i],b=p[i+1];return a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x||1)};
+  lines.sort((a,b)=>yAt(a,sw/2)-yAt(b,sw/2));
+  const ln=[lines[0]];for(let i=1;i<lines.length;i++){if(yAt(lines[i],sw/2)-yAt(ln[ln.length-1],sw/2)<0.55*med)continue;ln.push(lines[i])}
   const rows=[];
-  for(let i=1;i<ln.length;i++){const g=ln[i]-ln[i-1],r=g/med;
-    if(r<1.5)rows.push([ln[i-1],ln[i]]);
-    else if(rows.some(Boolean)){const n=Math.round(r);for(let q=0;q<n;q++)rows.push([ln[i-1]+g*q/n,ln[i-1]+g*(q+1)/n])}
-    else rows.push(null)}
-  return {s:best.s,k,lines:ln,med,rows};
+  for(let i=1;i<ln.length;i++){const a=ln[i-1],b=ln[i],g=yAt(b,sw/2)-yAt(a,sw/2),n=Math.max(1,Math.round(g/med));
+    if(!rows.length&&n>=3)continue;
+    for(let q=0;q<n;q++)rows.push({a,b,f0:q/n,f1:(q+1)/n,est:n>1})}
+  return {k,sw,lines:ln,med,rows,yAt};
 }
-
 function drawLabels(c,R){
-  const M=Math.round(Math.max(90,c.width*0.12)),o=document.createElement('canvas');o.width=c.width+M;o.height=c.height;
-  const x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,o.width,o.height);x.drawImage(c,M,0);
-  x.strokeStyle='rgba(225,0,0,.75)';x.lineWidth=Math.max(2,c.height/1500);
-  for(const l of R.lines){const y=l/R.k;x.beginPath();x.moveTo(M,y);x.lineTo(o.width,y+R.s*c.width);x.stroke()}
-  x.fillStyle='#e00000';x.textAlign='right';x.textBaseline='middle';let n=0;
-  for(const r of R.rows){if(!r)continue;n++;const y=(r[0]+r[1])/2/R.k;x.font='bold '+Math.round(Math.min(M*0.42,(r[1]-r[0])/R.k*0.72))+'px sans-serif';x.fillText(String(n),M-8,y)}
+  const M=Math.round(Math.max(90,c.width*0.1)),o=document.createElement('canvas');o.width=c.width+2*M;o.height=c.height;const x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,o.width,o.height);x.drawImage(c,M,0);
+  x.strokeStyle='rgba(225,0,0,.75)';x.lineWidth=Math.max(2,c.height/1400);const K=R.k;
+  for(const l of R.lines){x.beginPath();for(let xx=0;xx<=R.sw+0.01;xx+=R.sw/20){const X=M+xx/K,Y=R.yAt(l,xx)/K;xx?x.lineTo(X,Y):x.moveTo(X,Y)}x.stroke()}
+  x.fillStyle='#e00000';x.textBaseline='middle';let n=0;
+  const yr=(r,xx)=>{const ya=R.yAt(r.a,xx),yb=R.yAt(r.b,xx);return (ya+(yb-ya)*(r.f0+r.f1)/2)/K};
+  for(const r of R.rows){n++;const hh=(R.yAt(r.b,R.sw/2)-R.yAt(r.a,R.sw/2))*(r.f1-r.f0)/K;x.font='bold '+Math.round(Math.min(M*0.4,hh*0.72))+'px sans-serif';
+    x.textAlign='right';x.fillText(String(n),M-8,yr(r,0));x.textAlign='left';x.fillText(String(n),M+c.width+8,yr(r,R.sw))}
   return {canvas:o,n};
 }
 const MARK=/^[SIAD]$/i,EMPTY=/^[.\-·,']$/;
@@ -662,7 +674,7 @@ async function pickModel(){
 }
 
 /* ---------- storage ---------- */
-const clean=s=>({id:s.id,kelas:kOf(s),bulan:s.bulan,tahun:s.tahun,hm:s.hm||0,catatan:s.catatan||[],siswa:s.siswa,nama:s.nama||'',created:s.created,by:s.by||''});
+const clean=s=>({alignWarn:!!s.alignWarn,id:s.id,kelas:kOf(s),bulan:s.bulan,tahun:s.tahun,hm:s.hm||0,catatan:s.catatan||[],siswa:s.siswa,nama:s.nama||'',created:s.created,by:s.by||''});
 const sTimers={};
 function persist(s){
   clearTimeout(sTimers[s.id]);
@@ -696,7 +708,7 @@ async function addFiles(files){
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function labeledCrop(file,k,deg){
   const c=await cropSummary(file,k,deg,true);let R=null;try{R=labelRows(c)}catch(e){}
-  const n=R?R.rows.filter(Boolean).length:0;
+  const n=R?R.rows.length:0;
   if(!R||n<12)return {blob:await toBlobP(c,.92),n:0};
   const L=drawLabels(c,R);return {blob:await toBlobP(L.canvas,.9),n:L.n};
 }
@@ -717,7 +729,7 @@ async function readOne(sc){
     const thor=S.verify!==false||!land;
     let fcrop=null;if(!thor){try{fcrop=await labeledCrop(origs[sc.id]||blobs[sc.id],null,0)}catch(e){}}
     const fl=fcrop&&fcrop.n;
-    const raw=await ask(fcrop?[blobs[sc.id],fcrop.blob]:blobs[sc.id],fl?PROMPT+'\n\n'+LABEL_TXT+'\nUse the red-numbered ringkasan as the authoritative source for the summary values; still fill siswa with names, NIS and hari.\nAdd "label_pertama" and "ringkasan" to the JSON.':fcrop?PROMPT+'\n\nIMAGE 2 is an enlarged, contrast-enhanced crop of the right part of the same photo. Use it to read small or faint handwritten digits.':PROMPT,fl?FSCHEMA:SCHEMA,sc,'Membaca…');
+    const raw=await ask(fcrop?[blobs[sc.id],fcrop.blob]:blobs[sc.id],fl?PROMPT+'\n\n'+LABEL_TXT+'\nUse the red-numbered ringkasan as the authoritative source for the summary values; still fill siswa with names, NIS and hari.\nAdd "label_pertama", "label_terakhir" and "ringkasan" to the JSON.':fcrop?PROMPT+'\n\nIMAGE 2 is an enlarged, contrast-enhanced crop of the right part of the same photo. Use it to read small or faint handwritten digits.':PROMPT,fl?FSCHEMA:SCHEMA,sc,'Membaca…');
     const v=norm(raw);
     if(fl){const ch=mergeLabels(v,raw,fcrop.n,false);v.lab=ch>=0}
     if(!v.siswa.length)throw new Error('Tidak ada baris siswa yang terbaca. Foto ulang lebih jelas.');
@@ -874,7 +886,7 @@ function offsetHint(s){
   const s0=sc(0),sp=sc(1),sm=sc(-1),b=sp>=sm?1:-1,sb=Math.max(sp,sm);
   return sb>=s0+3&&sb>=2*s0?{off:b,s0,sb}:null;
 }
-function rvSum(s){shDesc();$('#shUndo').hidden=!s._undo;if(s._undo)$('#shBox').open=true;const hn=offsetHint(s),hb=$('#rvHint');hb.hidden=!hn;hb.innerHTML=hn?`Angka Sakit/Ijin/Lain-lain tampaknya <b>bergeser 1 baris</b>: ${hn.sb} siswa cocok dengan tanda harian bila angkanya dipindah ke siswa ${hn.off>0?'di atasnya':'di bawahnya'}, dibanding ${hn.s0} siswa sekarang. <button data-fixoff="${hn.off}" style="min-height:36px;margin-left:6px">Pindahkan semua</button>`:'';const nt=noteTxt(s),nb=$('#rvNote');nb.hidden=!nt;nb.textContent=nt?'Catatan kegiatan di lembar ini, tidak dihitung sebagai absen: '+nt:'';const t=s.siswa.reduce((a,r)=>(a.s+=r.s,a.i+=r.i,a.l+=r.l,a),{s:0,i:0,l:0});const f=s.siswa.filter(r=>flagOf(r).length).length;
+function rvSum(s){shDesc();$('#shUndo').hidden=!s._undo;if(s._undo)$('#shBox').open=true;const hn=offsetHint(s),hb=$('#rvHint');hb.hidden=!hn&&!s.alignWarn;hb.innerHTML=!hn&&s.alignWarn?'Hitungan baris dari atas dan dari bawah tabel tidak cocok, jadi ada kemungkinan angka <b>bergeser 1 baris</b>. Cocokkan baris kuning dengan foto. <button data-alignok style="min-height:36px;margin-left:6px">Sudah benar</button>':hn?`Angka Sakit/Ijin/Lain-lain tampaknya <b>bergeser 1 baris</b>: ${hn.sb} siswa cocok dengan tanda harian bila angkanya dipindah ke siswa ${hn.off>0?'di atasnya':'di bawahnya'}, dibanding ${hn.s0} siswa sekarang. <button data-fixoff="${hn.off}" style="min-height:36px;margin-left:6px">Pindahkan semua</button>`:'';const nt=noteTxt(s),nb=$('#rvNote');nb.hidden=!nt;nb.textContent=nt?'Catatan kegiatan di lembar ini, tidak dihitung sebagai absen: '+nt:'';const t=s.siswa.reduce((a,r)=>(a.s+=r.s,a.i+=r.i,a.l+=r.l,a),{s:0,i:0,l:0});const f=s.siswa.filter(r=>flagOf(r).length).length;
   $('#rvSum').innerHTML=`<span>${s.siswa.length} siswa</span><span style="color:var(--s)">S ${t.s}</span><span style="color:var(--i)">I ${t.i}</span><span style="color:var(--l)">L ${t.l}</span>${f?`<span style="color:var(--l)">${f} baris perlu dicek</span>`:'<span style="color:var(--i)">Semua cocok</span>'}`}
 
 function renderRekap(){
@@ -1017,7 +1029,7 @@ function shiftVals(dir,f0,t0){
   toast(`Angka No ${from}–${to} dipindah ke No ${from+dir}–${to+dir}.`+(over?` Angka lama di No ${edge} tertimpa.`:'')+(lost?' Ada angka di ujung tabel yang tidak punya tujuan.':'')+' Tekan "Batalkan" bila salah.');
 }
 function undoShift(){const s=curScan();if(!s||!s._undo)return;const u=JSON.parse(s._undo);s.siswa.forEach((r,k)=>{const x=u[k];if(!x)return;Object.assign(r,{s:x.s,i:x.i,l:x.l,j:x.j,ragu:x.ragu,okMark:x.okMark,okSum:x.okSum});if(x.prev)r.prev=x.prev;else delete r.prev});delete s._undo;persist(s);renderReview();renderScan();$('#shUndo').hidden=true;toast('Pemindahan dibatalkan')}
-$('#rvHint').addEventListener('click',e=>{const b=e.target.closest('[data-fixoff]');if(b)shiftVals(+b.dataset.fixoff>0?-1:1,1,1e9)});
+$('#rvHint').addEventListener('click',e=>{const b=e.target.closest('[data-fixoff]');if(b)shiftVals(+b.dataset.fixoff>0?-1:1,1,1e9);if(e.target.closest('[data-alignok]')){const s=curScan();s.alignWarn=false;persist(s);renderReview()}});
 $('#shUndo').addEventListener('click',undoShift);$('#shFrom').addEventListener('input',shDesc);$('#shTo').addEventListener('input',shDesc);
 $('#shDn').addEventListener('click',()=>shiftVals(1));$('#shUp').addEventListener('click',()=>shiftVals(-1));
 $('#rvRedo').addEventListener('click',()=>{const s=curScan();if(!blobs[s.id])return;s.status='wait';tab('scan');run()});
