@@ -484,23 +484,31 @@ async function prep(file){
   }finally{URL.revokeObjectURL(u)}
 }
 const reqLog=[];let gateP=Promise.resolve(),blockUntil=0;
-async function countdown(sc,ms,label){const end=Date.now()+ms;while(Date.now()<end){if(sc){sc.err=label+' ('+Math.ceil((end-Date.now())/1000)+' dtk)…';renderScan()}await sleep(Math.min(1000,Math.max(50,end-Date.now())))}}
+const DAILY='Kuota harian Gemini habis. Foto tetap tersimpan; tekan "Coba lagi" besok, atau ganti model di Pengaturan.';
+const stopErr=()=>{const e=new Error('stop');e.stop=true;return e};
+const chk=sc=>{if(sc&&sc.cancel)throw stopErr();if(api.mode==='gemini'&&api.dailyOut){const e=new Error(DAILY);e.daily=true;throw e}};
+async function countdown(sc,ms,label){const end=Date.now()+ms;while(Date.now()<end){chk(sc);if(sc){sc.err=label+' ('+Math.ceil((end-Date.now())/1000)+' dtk)…';renderScan()}await sleep(Math.min(1000,Math.max(50,end-Date.now())))}}
 function gate(sc){
   const p=gateP.then(async()=>{const rpm=Math.max(1,parseInt(S.rpm,10)||5);
-    for(;;){const now=Date.now();if(blockUntil>now){await countdown(sc,blockUntil-now,'Menunggu jatah Gemini');continue}
+    for(;;){chk(sc);const now=Date.now();if(blockUntil>now){await countdown(sc,blockUntil-now,'Menunggu jatah Gemini');continue}
       while(reqLog.length&&now-reqLog[0]>=60000)reqLog.shift();
       if(reqLog.length<rpm){reqLog.push(now);return}
       await countdown(sc,60000-(now-reqLog[0])+400,'Menunggu jatah Gemini')}});
   gateP=p.catch(()=>{});return p;
 }
+let curSig=null;
 async function ask(blob,prompt,schema,sc,label){const ims=Array.isArray(blob)?blob:[blob];
   for(let t=0;;t++){
-    try{if(sc){sc.err=label;renderScan()}
+    try{chk(sc);if(sc){sc.err=label;renderScan()}
+      curSig=sc&&sc.ctl?sc.ctl.signal:null;
       if(api.mode==='claude')return await readClaude(ims,prompt);
       if(sc){sc.err='Antre: '+label.replace('…','');renderScan()}
-      await gate(sc);if(sc){sc.err=label;renderScan()}
+      await gate(sc);chk(sc);if(sc){sc.err=label;renderScan()}
+      curSig=sc&&sc.ctl?sc.ctl.signal:null;
       return await readGemini(ims,prompt,schema);
     }catch(e){
+      if(e&&e.daily&&api.mode==='gemini'){api.dailyOut=true;stopQueue(DAILY)}
+      if(sc&&sc.cancel)throw stopErr();
       if(!e||!e.retry||e.daily||t>=5)throw e;
       const w=e.wait||Math.min(60000,8000*(t+1));
       if(api.mode==='gemini')blockUntil=Math.max(blockUntil,Date.now()+w);
@@ -513,7 +521,7 @@ const toB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res
 /* ---------- readers ---------- */
 async function readClaude(ims,prompt){
   const s=api.sample;if(!s)throw new Error('Pembaca Claude belum tersedia di tampilan ini');
-  const opts={images:ims,modelTier:S.tier||'complex',cache:false};
+  const opts={images:ims,modelTier:S.tier||'complex',cache:false};if(curSig)opts.signal=curSig;
   try{
     if(typeof s.json==='function')return await s.json(prompt,opts);
     const r=await s(prompt,opts);return parseJ(r.text);
@@ -531,13 +539,13 @@ async function readGemini(ims,prompt,schema){
   const gc={temperature:0,responseMimeType:'application/json',responseSchema:schema};if(!api.noMR)gc.mediaResolution='MEDIA_RESOLUTION_HIGH';
   const body={contents:[{role:'user',parts}],generationConfig:gc};
   let r;
-  try{r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.gkey},body:JSON.stringify(body)})}
-  catch(e){throw new Error('Tidak bisa menghubungi Gemini (cek internet)')}
+  try{r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.gkey},body:JSON.stringify(body),signal:curSig||undefined})}
+  catch(e){if(e&&e.name==='AbortError')throw stopErr();throw new Error('Tidak bisa menghubungi Gemini (cek internet)')}
   const j=await r.json().catch(()=>({}));
   if(!r.ok){const msg=(j.error&&j.error.message)||('HTTP '+r.status);
     if(r.status===400&&!api.noMR&&/media.?resolution/i.test(msg)){api.noMR=true;return readGemini(ims,prompt,schema)}
     const daily=r.status===429&&/per ?day|PerDay|daily/i.test(msg+JSON.stringify(j.error&&j.error.details||''));
-    const er=new Error(daily?'Kuota harian Gemini untuk model ini habis. Coba lagi besok, atau ganti model di Pengaturan.':'Gemini: '+msg);
+    const er=new Error(daily?DAILY:'Gemini: '+msg);
     er.retry=r.status===429||r.status>=500;er.daily=daily;
     let sec=0;const ri=((j.error&&j.error.details)||[]).find(d=>d&&d.retryDelay);if(ri)sec=parseFloat(ri.retryDelay);
     if(!sec){const m=msg.match(/retry in ([\d.]+)\s*s/i);if(m)sec=parseFloat(m[1])}
@@ -591,26 +599,38 @@ async function addFiles(files){
   const add=[];
   for(const f of files){const id='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);const sc={id,kelas:(S.kelas||'').trim(),nama:f.name||'foto',created:Date.now(),status:'prep',bulan:0,tahun:0,siswa:[]};scans.push(sc);add.push([sc,f])}
   renderScan();
-  for(const [sc,f] of add){try{const b=await prep(f);blobs[sc.id]=b;origs[sc.id]=f;imgs[sc.id]=URL.createObjectURL(b);sc.status='wait'}catch(e){sc.status='err';sc.err='Foto tidak bisa dibuka'}renderScan();run()}
+  for(const [sc,f] of add){try{const b=await prep(f);if(sc.removed)continue;blobs[sc.id]=b;origs[sc.id]=f;imgs[sc.id]=URL.createObjectURL(b);sc.status=api.dailyOut&&api.mode==='gemini'?'err':'wait';if(sc.status==='err')sc.err=DAILY;idbPut(sc)}catch(e){sc.status='err';sc.err='Foto tidak bisa dibuka'}renderScan();run()}
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let idbP=null;
+function idb(){if(!idbP)idbP=new Promise((res,rej)=>{try{const q=indexedDB.open('rekapAbsenFoto',1);q.onupgradeneeded=()=>q.result.createObjectStore('p');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}catch(e){rej(e)}});return idbP}
+async function idbOp(mode,fn){try{const d=await idb();return await new Promise((res,rej)=>{const t=d.transaction('p',mode),st=t.objectStore('p');const r=fn(st);t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error)})}catch(e){return null}}
+const idbPut=sc=>idbOp('readwrite',st=>st.put({blob:blobs[sc.id],meta:{id:sc.id,kelas:sc.kelas,nama:sc.nama,created:sc.created}},sc.id));
+const idbDel=id=>idbOp('readwrite',st=>st.delete(id));
+async function restorePending(){const all=await idbOp('readonly',st=>st.getAll());if(!all||!all.length)return;let n=0;
+  for(const x of all){if(!x||!x.meta||!x.blob)continue;const m=x.meta;if(scans.some(s=>s.id===m.id&&s.status==='ok')){idbDel(m.id);continue}if(scans.some(s=>s.id===m.id))continue;
+    blobs[m.id]=x.blob;imgs[m.id]=URL.createObjectURL(x.blob);scans.push({id:m.id,kelas:m.kelas||'',nama:m.nama||'foto',created:m.created||Date.now(),status:'err',err:'Belum selesai dibaca. Tekan "Coba lagi".',bulan:0,tahun:0,siswa:[]});n++}
+  if(n){renderAll();toast(n+' foto yang belum terbaca dipulihkan')}}
 async function readOne(sc){
-  sc.status='read';renderScan();
+  sc.status='read';sc.cancel=false;sc.ctl=new AbortController();renderScan();
   try{
     const v=norm(await ask(blobs[sc.id],PROMPT,SCHEMA,sc,'Membaca…'));
     if(!v.siswa.length)throw new Error('Tidak ada baris siswa yang terbaca. Foto ulang lebih jelas.');
     if(S.verify!==false){
       let crop=null;try{crop=await cropSummary(origs[sc.id]||blobs[sc.id],v.kotak)}catch(e){}
       try{const ch=mergeVerify(v,await ask(crop?[blobs[sc.id],crop]:blobs[sc.id],vPrompt(v,!!crop),VSCHEMA,sc,'Memeriksa ulang angka & posisi baris…'));if(ch)toast(ch+' baris dikoreksi saat pemeriksaan ulang. Cek yang kuning.')}
-      catch(e){toast('Pemeriksaan ulang dilewati: '+((e&&e.message)||'gagal'))}}
+      catch(e){if(e&&(e.stop||sc.cancel))throw e;toast('Pemeriksaan ulang dilewati: '+((e&&e.message)||'gagal'))}}
     delete v.kotak;Object.assign(sc,v,{status:'ok',err:'',by:api.mode});
     if(sc.bulan&&!sc.tahun)sc.tahun=inferYear(sc.bulan);
     if(sc.bulan&&kOf(sc)===(S.kelas||'').trim()&&!inView(sc)){S.ta=taOf(sc.bulan,sc.tahun);if(S.smt!=='tahun')S.smt=smtOf(sc.bulan);saveSet();toast('Foto '+BULAN[sc.bulan-1]+' '+sc.tahun+' masuk ke '+perLabel()+'. Tampilan dipindah ke periode itu.')}
     const old=scans.filter(x=>x!==sc&&x.status==='ok'&&x.bulan&&x.bulan===sc.bulan&&x.tahun===sc.tahun&&kOf(x)===kOf(sc));
     if(old.length)toast(BULAN[sc.bulan-1]+' sudah ada; foto terbaru yang dipakai. Hapus yang lama bila perlu.');
-    persist(sc);
-  }catch(e){sc.status='err';sc.err=(e&&e.message)||String(e)}
+    persist(sc);idbDel(sc.id);
+  }catch(e){if(sc.removed)return;sc.status='err';sc.err=e&&e.daily?DAILY:sc.cancel?'Dihentikan. Tekan "Coba lagi" untuk melanjutkan.':((e&&e.message)||String(e))}
+  finally{sc.ctl=null}
 }
+function stopQueue(msg){for(const s of scans){if(s.status==='wait'){s.status='err';s.err=msg}else if(s.status==='read'&&msg!==DAILY){s.cancel=true;if(s.ctl)s.ctl.abort()}}renderAll()}
+function retryAll(){api.dailyOut=false;for(const s of scans)if(s.status==='err'&&blobs[s.id]){s.status='wait';s.err='';s.cancel=false}renderScan();run()}
 function run(){
   let sc;
   while(active<MAX()&&(sc=scans.find(s=>s.status==='wait'))){active++;wake(true);readOne(sc).finally(()=>{active--;renderAll();if(!active&&!scans.some(s=>s.status==='wait'||s.status==='prep'))wake(false);run()})}
@@ -707,15 +727,15 @@ function renderScan(){
     const old=s.status==='ok'&&s.bulan&&scans.some(x=>x!==s&&x.status==='ok'&&inView(x)&&x.bulan===s.bulan&&x.created>s.created);
     const st=s.status==='prep'?'<span class="st">Menyiapkan foto…</span>':s.status==='wait'?'<span class="st">Menunggu giliran…</span>':s.status==='read'?`<span class="st"><span class="spin"></span> ${esc(s.err||'Sedang dibaca…')}</span>`:s.status==='err'?`<span class="st err">${esc(s.err)}</span>`:`<span class="st ${fl||out?'warn':'ok'}">${s.siswa.length} siswa${fl?' · '+fl+' baris perlu dicek':' · siap'}${out?' · di luar semester ini':''}${old?' · foto lama, tidak dipakai':''}</span>`;
     const ph=imgs[s.id]?`style="background-image:url('${imgs[s.id]}')"`:'';
-    return `<div class="card"><div class="ph" ${ph}>${imgs[s.id]?'':esc(s.bulan?BS[s.bulan-1]:'?')}</div><div class="bd"><b>${s.bulan?esc(BULAN[s.bulan-1]+' '+(s.tahun||'')):'Bulan belum diketahui'}</b>${st}<div class="row">${s.status==='ok'?`<button data-open="${s.id}">Periksa</button>`:''}${s.status==='err'&&blobs[s.id]?`<button data-retry="${s.id}">Coba lagi</button>`:''}<button data-del="${s.id}" ${s.status==='read'||s.status==='prep'?'disabled':''}>Hapus</button></div></div></div>`;
+    return `<div class="card"><div class="ph" ${ph}>${imgs[s.id]?'':esc(s.bulan?BS[s.bulan-1]:'?')}</div><div class="bd"><b>${s.bulan?esc(BULAN[s.bulan-1]+' '+(s.tahun||'')):'Bulan belum diketahui'}</b>${st}<div class="row">${s.status==='ok'?`<button data-open="${s.id}">Periksa</button>`:''}${s.status==='err'&&blobs[s.id]?`<button data-retry="${s.id}">Coba lagi</button>`:''}<button data-del="${s.id}" ${delAsk===s.id?'style="color:var(--bad)"':''}>${delAsk===s.id?'Yakin hapus?':'Hapus'}</button></div></div></div>`;
   }).join('');
   const tot=vis.reduce((a,s)=>a+s.siswa.filter(r=>flagOf(r).length).length,0);
   const b=$('#nBadge');b.hidden=!tot;b.textContent=tot;
   const busyN=scans.filter(s=>['prep','wait','read'].includes(s.status)).length,errN=scans.filter(s=>s.status==='err').length,okN=vis.length;
   const nb=$('#nextBar');nb.hidden=!(busyN||errN||okN);
-  nb.innerHTML=busyN?`<b><span class="spin" style="border-top-color:var(--y)"></span> Membaca ${busyN} foto… biarkan aplikasi terbuka, layar dibuat tetap menyala</b>`:
-    okN?`<b>${have.size} bulan terbaca (${esc(viewLabel())})${tot?', '+tot+' baris perlu dicek':', semua cocok'}${errN?', '+errN+' gagal':''}.</b>${errN?'<button data-go="retry">Coba lagi yang gagal</button>':''}${tot?'<button data-go="cek">Periksa</button>':''}<button data-go="rekap">Lihat rekap</button><button class="yel" data-go="xls">Unduh Excel</button>`:
-    errN?`<b>${errN} foto gagal dibaca.</b><button data-go="retry">Coba lagi</button>`:'';
+  nb.innerHTML=busyN?`<b><span class="spin" style="border-top-color:var(--y)"></span> Membaca ${busyN} foto… biarkan aplikasi terbuka, layar dibuat tetap menyala</b><button data-go="stop">Hentikan</button>`:
+    okN?`<b>${have.size} bulan terbaca (${esc(viewLabel())})${tot?', '+tot+' baris perlu dicek':', semua cocok'}${errN?', '+errN+' gagal':''}.</b>${errN?'<button data-go="retry">Coba lagi yang gagal</button><button data-go="delerr">'+(errAsk?'Tekan lagi untuk menghapus':'Hapus yang gagal')+'</button>':''}${tot?'<button data-go="cek">Periksa</button>':''}<button data-go="rekap">Lihat rekap</button><button class="yel" data-go="xls">Unduh Excel</button>`:
+    errN?`<b>${errN} foto belum terbaca.</b><button data-go="retry">Coba lagi</button><button data-go="delerr">${errAsk?'Tekan lagi untuk menghapus':'Hapus semua'}</button>`:'';
   camStrip();
 }
 function renderReview(){
@@ -840,14 +860,21 @@ $('#camBtn').addEventListener('click',openCam);$('#camSh').addEventListener('cli
 $('#camX').addEventListener('click',closeCam);$('#camDone').addEventListener('click',closeCam);
 document.addEventListener('keydown',e=>{if($('#cam').hidden)return;if(e.key==='Escape')closeCam();if(e.key===' '||e.key==='Enter'){e.preventDefault();snap()}});
 $('#nextBar').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(!g)return;const k=g.dataset.go;
-  if(k==='retry'){scans.forEach(s=>{if(s.status==='err'&&blobs[s.id]){s.status='wait';s.err=''}});renderScan();run()}
+  if(k==='retry')retryAll();
+  else if(k==='stop')stopQueue('Dihentikan. Tekan "Coba lagi" untuk melanjutkan.');
+  else if(k==='delerr'){if(!errAsk){errAsk=true;clearTimeout(errT);errT=setTimeout(()=>{errAsk=false;renderScan()},4000);renderScan();return}
+    errAsk=false;
+    for(const s of scans.filter(s=>s.status==='err')){s.removed=true;idbDel(s.id);if(imgs[s.id])URL.revokeObjectURL(imgs[s.id]);delete imgs[s.id];delete blobs[s.id];delete origs[s.id]}
+    scans=scans.filter(s=>!s.removed);renderAll();toast('Foto yang gagal dihapus')}
   else if(k==='xls')exportXlsx();else{if(k==='cek'){const f=scans.find(s=>s.status==='ok'&&s.siswa.some(r=>flagOf(r).length));if(f)cur=f.id}tab(k)}});
+let delAsk=null,delT,errAsk=false,errT;
 $('#cards').addEventListener('click',async e=>{
   const o=e.target.closest('[data-open]'),r=e.target.closest('[data-retry]'),d=e.target.closest('[data-del]');
   if(o){cur=o.dataset.open;tab('cek')}
-  if(r){const s=scans.find(x=>x.id===r.dataset.retry);s.status='wait';s.err='';renderScan();run()}
-  if(d){if(d.dataset.sure!=='1'){d.dataset.sure='1';d.textContent='Yakin hapus?';setTimeout(()=>{if(d.isConnected){d.dataset.sure='';d.textContent='Hapus'}},3000);return}
-    const id=d.dataset.del;scans=scans.filter(x=>x.id!==id);if(imgs[id])URL.revokeObjectURL(imgs[id]);delete imgs[id];delete blobs[id];await removeStored(id);renderAll()}
+  if(r){api.dailyOut=false;const s=scans.find(x=>x.id===r.dataset.retry);s.status='wait';s.err='';s.cancel=false;renderScan();run()}
+  if(d){if(delAsk!==d.dataset.del){delAsk=d.dataset.del;clearTimeout(delT);delT=setTimeout(()=>{delAsk=null;renderScan()},4000);renderScan();return}
+    delAsk=null;
+    const id=d.dataset.del,x=scans.find(s=>s.id===id);if(x){x.removed=true;x.cancel=true;if(x.ctl)x.ctl.abort()}idbDel(id);scans=scans.filter(x=>x.id!==id);delete origs[id];if(imgs[id])URL.revokeObjectURL(imgs[id]);delete imgs[id];delete blobs[id];await removeStored(id);renderAll()}
 });
 $('#rvPick').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(b){cur=b.dataset.pick;renderReview()}});
 const curScan=()=>scans.find(x=>x.id===cur);
@@ -902,7 +929,7 @@ $('#bkIn').addEventListener('change',async e=>{const f=e.target.files[0];e.targe
       scans=scans.filter(y=>y.id!==x.id);scans.push(x);persist(x);n++}
     renderAll();toast(n+' foto dipulihkan')}catch(err){toast('Gagal memulihkan: '+err.message)}});
 $('#wipe').addEventListener('click',async e=>{const b=e.currentTarget;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tekan sekali lagi untuk menghapus';setTimeout(()=>{b.dataset.sure='';b.textContent='Hapus semua data'},4000);return}
-  const ids=scans.map(s=>s.id);scans=[];for(const id of ids){await removeStored(id)}LS.set('rekapAbsen.scans',[]);b.dataset.sure='';b.textContent='Hapus semua data';renderAll();toast('Semua data dihapus')});
+  const ids=scans.map(s=>s.id);scans=[];for(const id of ids){await removeStored(id)}LS.set('rekapAbsen.scans',[]);idbOp('readwrite',st=>st.clear());b.dataset.sure='';b.textContent='Hapus semua data';renderAll();toast('Semua data dihapus')});
 
 /* ---------- init ---------- */
 async function initClaude(){
@@ -913,9 +940,9 @@ async function initClaude(){
   const [db,us]=await Promise.all([use('db'),use('user')]);
   if(db&&us){try{api.uid=await us.id();api.db=db;await loadDb()}catch(e){api.db=null;loadLocal();toast('Data akun belum bisa dimuat; memakai data di perangkat ini')}}
   else loadLocal();
-  renderAll();
+  renderAll();restorePending();
 }
-function initGemini(){api.mode='gemini';loadLocal();renderAll()}
+function initGemini(){api.mode='gemini';loadLocal();renderAll();restorePending()}
 const isClaude=()=>!!(window.claude&&typeof window.claude.use==='function');
 renderAll();
 if(isClaude())initClaude();else setTimeout(()=>isClaude()?initClaude():initGemini(),900);
