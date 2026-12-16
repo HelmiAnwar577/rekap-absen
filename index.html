@@ -78,6 +78,7 @@ main section[hidden]{display:none}
 .acts .btn,.acts button{min-height:56px;font-size:17px;padding:0 20px;position:relative;overflow:hidden;flex:1 1 200px}
 .acts input{position:absolute;inset:0;opacity:0;cursor:pointer;min-height:0;font-size:0}
 .acts svg{width:22px;height:22px;flex:none}
+.mode{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:14px}.mode .seg{flex:1 1 260px;background:var(--bg)}
 .next{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--ink);color:var(--bg);border-radius:14px;padding:14px 16px;margin-top:16px}
 .next b{flex:1 1 220px}
 .next button{background:var(--bg);color:var(--ink);border:0}
@@ -108,6 +109,11 @@ main section[hidden]{display:none}
       <div>
         <h2>Scan absen</h2>
         <p class="mut" style="margin:0">Potret lembar demi lembar tanpa menunggu: tiap foto langsung dibaca sambil Anda memotret berikutnya. Satu foto untuk satu bulan; kolom <b>No, NIS, Nama</b> sampai <b>Sakit, Ijin, Lain-lain, Jumlah</b> harus ikut terfoto.</p>
+        <div class="mode" role="group" aria-label="Mode baca">
+          <span class="small" style="font-weight:700">Mode baca</span>
+          <div class="seg" id="mSeg"><button data-mode="fast">Cepat · 1× baca</button><button data-mode="slow">Teliti · 2× baca</button></div>
+          <span class="small mut" id="mHint"></span>
+        </div>
         <div class="acts">
           <button class="yel" id="camBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Buka kamera</button>
           <label class="btn yel" id="camLbl" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Ambil foto<input id="fileCam" type="file" accept="image/*" capture="environment" aria-label="Ambil foto dengan kamera"></label>
@@ -615,7 +621,8 @@ async function restorePending(){const all=await idbOp('readonly',st=>st.getAll()
 async function readOne(sc){
   sc.status='read';sc.cancel=false;sc.ctl=new AbortController();renderScan();
   try{
-    const v=norm(await ask(blobs[sc.id],PROMPT,SCHEMA,sc,'Membaca…'));
+    let fcrop=null;if(S.verify===false){try{fcrop=await cropSummary(origs[sc.id]||blobs[sc.id],null)}catch(e){}}
+    const v=norm(await ask(fcrop?[blobs[sc.id],fcrop]:blobs[sc.id],fcrop?PROMPT+'\n\nIMAGE 2 is an enlarged, contrast-enhanced crop of the right part of the same photo (the day columns and the summary columns Sakit, Ijin, Lain-lain, Jumlah). Use it to read small or faint handwritten digits, and IMAGE 1 to match each row to its student by row index.':PROMPT,SCHEMA,sc,'Membaca…'));
     if(!v.siswa.length)throw new Error('Tidak ada baris siswa yang terbaca. Foto ulang lebih jelas.');
     if(S.verify!==false){
       let crop=null;try{crop=await cropSummary(origs[sc.id]||blobs[sc.id],v.kotak)}catch(e){}
@@ -811,7 +818,8 @@ function renderArsip(){
     return `<div><h3>${x.kelas?'Kelas '+esc(x.kelas):'Tanpa nama kelas'} · ${esc(x.ta)}</h3><div class="ms">${[7,8,9,10,11,12,0,1,2,3,4,5,6].map(m=>m?`<span class="${x.m.has(m)?'on':''}">${BS[m-1]}</span>`:'<i></i>').join('')}</div><div class="bt"><button ${a} data-s="ganjil" class="${cur&&S.smt==='ganjil'?'on':''}">Ganjil ${gj}/6</button><button ${a} data-s="genap" class="${cur&&S.smt==='genap'?'on':''}">Genap ${gp}/6</button><button ${a} data-s="tahun" class="${cur&&S.smt==='tahun'?'on':''}">Setahun</button></div></div>`}).join('');
 }
 function setView(k,ta,smt){if(k!=null)S.kelas=k;if(ta)S.ta=ta;if(smt)S.smt=smt;cur=null;saveSet();renderAll()}
-function renderAll(){camButtons();renderBar();renderArsip();head();renderScan();renderReview();renderRekap();renderSet()}
+function renderMode(){const f=S.verify===false;document.querySelectorAll('#mSeg button').forEach(b=>b.classList.toggle('on',(b.dataset.mode==='fast')===f));$('#mHint').textContent=f?'Lebih cepat & hemat kuota. Periksa baris kuning lebih teliti.':'Paling akurat: mencegah angka geser baris. ±2× lebih lama.';const c=$('#sVerify');if(c)c.checked=!f}
+function renderAll(){camButtons();renderMode();renderBar();renderArsip();head();renderScan();renderReview();renderRekap();renderSet()}
 
 /* ---------- export ---------- */
 function loadXLSX(){return window.XLSX?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=res;s.onerror=()=>rej(new Error('Pustaka Excel gagal dimuat'));document.head.append(s)})}
@@ -910,7 +918,8 @@ $('#hari').addEventListener('change',e=>{const m=e.target.dataset.hari;if(!m)ret
 $('#xlsBtn').addEventListener('click',exportXlsx);
 $('#printBtn').addEventListener('click',()=>{try{window.print()}catch(e){}});
 $('#copyBtn').addEventListener('click',async()=>{const R=build();const t=aoaRekap(R).map(r=>r.join('\t')).join('\n');try{await navigator.clipboard.writeText(t);toast('Tabel disalin. Tempel di Excel atau Google Sheets.')}catch(e){toast('Tidak bisa menyalin di tampilan ini')}});
-$('#sVerify').addEventListener('change',e=>{S.verify=e.target.checked;saveSet()});
+$('#sVerify').addEventListener('change',e=>{S.verify=e.target.checked;saveSet();renderMode()});
+$('#mSeg').addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(!b)return;S.verify=b.dataset.mode!=='fast';saveSet();renderMode()});
 $('#sWali').addEventListener('change',e=>{S.walis[S.kelas||'']=e.target.value.trim();saveSet()});
 $('#pKelas').addEventListener('change',e=>setView(e.target.value.trim()));
 $('#pTa').addEventListener('change',e=>setView(null,e.target.value));
