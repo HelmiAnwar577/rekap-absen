@@ -183,8 +183,8 @@ table.ed .x{min-height:36px;padding:0 10px;color:var(--bad)}
         <div class="photo" id="rvPhoto"></div>
         <div>
           <div class="rvSum" id="rvSum"></div>
-          <div class="scroll"><table class="ed"><thead><tr><th>No</th><th>NIS</th><th>Nama</th><th style="color:var(--s)">S</th><th style="color:var(--i)">I</th><th style="color:var(--l)">L</th><th>Tanda<br>tgl</th><th>Jml<br>tertulis</th><th>Catatan</th><th></th></tr></thead><tbody id="rvBody"></tbody></table></div>
-          <p class="small mut">Perubahan tersimpan otomatis. Baris kuning: jumlah S+I+L tidak sama dengan kolom Jumlah di kertas, atau pembaca ragu. Cocokkan dengan foto, perbaiki angkanya, lalu tekan <b>OK</b>.</p>
+          <div class="scroll"><table class="ed"><thead><tr><th>No</th><th>NIS</th><th>Nama</th><th style="color:var(--s)">S</th><th style="color:var(--i)">I</th><th style="color:var(--l)">L</th><th>Tanda<br>tgl</th><th>Jumlah<br>di kertas</th><th>Catatan</th><th></th></tr></thead><tbody id="rvBody"></tbody></table></div>
+          <p class="small mut">Perubahan tersimpan otomatis. <b>Jumlah di kertas</b> hanya menyalin tulisan guru (kosong = tidak ditulis); total di rekap selalu dihitung dari S+I+L. Baris kuning: S+I+L tidak sama dengan Jumlah di kertas, ada tanda S/I/A di kolom tanggal yang tidak tercatat, atau pembaca ragu. Cocokkan dengan foto, perbaiki angkanya, lalu tekan <b>OK</b>.</p>
         </div>
       </div>
     </div>
@@ -392,7 +392,7 @@ function toast(m){toastEl.textContent=m;toastEl.classList.add('on');clearTimeout
 /* ---------- prompt ---------- */
 const PROMPT=`You are reading a photo of an Indonesian school monthly attendance sheet (daftar hadir siswa). Return JSON only, no prose.
 
-LAYOUT: The LEFT page has columns "No. Urut", "NIS" (student ID, usually 5 digits) and "NAMA" (handwritten student name). The RIGHT page continues the SAME rows: first some day columns (e.g. 28, 29, 30, 31) which you must IGNORE completely (including dots, letters like S, I, A, D, and any words written vertically across rows), then the summary columns "Sakit", "Ijin", "Lain-lain", "Jumlah", "%". Day-column letters mean: S = sakit, I = ijin, A = alpa (counts as Lain-lain); a dot means present.
+LAYOUT: The LEFT page has columns "No. Urut", "NIS" (student ID, usually 5 digits) and "NAMA" (handwritten student name). The RIGHT page continues the SAME rows: first some day columns (e.g. 28, 29, 30, 31) which you must IGNORE completely (including dots, letters like S, I, A, D, and any words written vertically across rows), then the summary columns "Sakit", "Ijin", "Lain-lain", "Jumlah", "%".
 
 TASK:
 1. Read the month and year from "Bulan / Tahun" in the header (e.g. "Juli / 2026", "oktober 2026"). bulan = month number 1-12, tahun = 4-digit year.
@@ -404,9 +404,10 @@ TASK:
    c. Cross-check with the bottom: the right page also has 48 ruled rows above its footer; the last student row and the empty rows below it must line up the same way on both pages.
    d. Also report "hari": the marks in each visible day column of that same right-page row, one token per column separated by spaces, "." for a dot or blank cell, e.g. ". S . A". Ignore letters that are part of a word written vertically down many rows (a holiday note); write "." for those. Reading them forces you to stay on the correct row.
    Check each row: sakit+ijin+lain normally equals jumlah; if not, look again.
-5. Skip completely empty rows and the footer ("JUMLAH", "Presensi", "Diperiksa oleh wali kelas").
-6. Set ragu=true for any row where you are unsure about a number, the NIS, or the row alignment.
-7. "kotak": the bounding box of the right page's summary table (columns Sakit, Ijin, Lain-lain, Jumlah, from their header row down to the last student row) as [ymin, xmin, ymax, xmax], each 0-1000 relative to the image size.
+5. TRANSCRIBE LITERALLY. Report only what is actually handwritten inside each Sakit, Ijin, Lain-lain and Jumlah cell. NEVER fill a summary cell from the day-column letters (S, I, A, D...) and NEVER calculate Jumlah yourself. If a summary cell is blank on paper it is 0 (jumlah null), even when the day columns show letters or the numbers do not add up — teachers sometimes forget to fill cells, and the app detects that separately from "hari".
+6. Skip completely empty rows and the footer ("JUMLAH", "Presensi", "Diperiksa oleh wali kelas").
+7. Set ragu=true for any row where you are unsure about a number, the NIS, or the row alignment.
+8. "kotak": the bounding box of the right page's summary table (columns Sakit, Ijin, Lain-lain, Jumlah, from their header row down to the last student row) as [ymin, xmin, ymax, xmax], each 0-1000 relative to the image size.
 
 FORMAT:
 {"bulan":7,"tahun":2026,"kotak":[180,560,930,880],"siswa":[{"no":1,"nis":"16493","nama":"Aira Zalfa Kharisma","hari":". . . S","sakit":1,"ijin":0,"lain":0,"jumlah":1,"ragu":false}]}`;
@@ -424,7 +425,7 @@ ${zoom?'IMAGE 1 is the full photo. IMAGE 2 is an enlarged, contrast-enhanced cro
 
 Re-read the right page yourself. Match rows by ROW INDEX, not by pixel height: on the right page, the first ruled row under the header "28 29 30 31 Sakit Ijin Lain-lain Jumlah" is row 1 (= student No. 1), the next row is row 2, etc. Confirm using the bottom of the table too (empty rows below the last student must line up on both pages). Ignore the day columns' contents.
 
-Return EVERY row that has any value in Sakit, Ijin, Lain-lain or Jumlah, with its correct row number "no". Empty cells are 0 (jumlah null). Also return "geser": how far the first reader's values were shifted (0 = correct, -1 = values were placed one row too high/on the student above, +1 = one row too low).
+Return EVERY row that has any value in Sakit, Ijin, Lain-lain or Jumlah, with its correct row number "no". Transcribe literally: report only digits actually handwritten in those cells. Never derive values from the day-column letters and never calculate Jumlah yourself. Blank cells are 0 (jumlah null). Also return "geser": how far the first reader's values were shifted (0 = correct, -1 = values were placed one row too high/on the student above, +1 = one row too low).
 FORMAT: {"geser":0,"baris":[{"no":2,"sakit":0,"ijin":0,"lain":1,"jumlah":1}]}`;
 const VSCHEMA={type:'OBJECT',properties:{geser:{type:'INTEGER'},baris:{type:'ARRAY',items:{type:'OBJECT',properties:{no:{type:'INTEGER'},sakit:{type:'INTEGER'},ijin:{type:'INTEGER'},lain:{type:'INTEGER'},jumlah:{type:'INTEGER',nullable:true}},required:['no','sakit','ijin','lain']}}},required:['geser','baris']};
 function mergeVerify(v,w){
@@ -675,7 +676,7 @@ function readyToRead(){
 const sum=r=>r.s+r.i+r.l;
 const marks=r=>{const t={s:0,i:0,a:0};for(const x of String(r.hari||'').split(/\s+/)){if(/^s$/i.test(x))t.s++;else if(/^i$/i.test(x))t.i++;else if(/^a$/i.test(x))t.a++}return t};
 const markGap=r=>{const t=marks(r);return t.s>r.s||t.i>r.i||t.a>r.l};
-const flagOf=r=>{const f=[];if(markGap(r)&&!r.okMark){const t=marks(r),g=[];if(t.s>r.s)g.push(t.s+' S');if(t.i>r.i)g.push(t.i+' I');if(t.a>r.l)g.push(t.a+' A');f.push('ada tanda '+g.join(', ')+' di kolom tanggal, tapi kolom ringkasan lebih kecil/kosong')}if(r.prev)f.push('baca ke-2 mengoreksi, semula S'+r.prev.s+' I'+r.prev.i+' L'+r.prev.l);if(r.j!=null&&sum(r)!==r.j)f.push('S+I+L='+sum(r)+', tertulis '+r.j);if(r.ragu&&!r.prev)f.push('pembaca ragu');return f};
+const flagOf=r=>{const f=[];if(markGap(r)&&!r.okMark){const t=marks(r),g=[];if(t.s>r.s)g.push(t.s+' S');if(t.i>r.i)g.push(t.i+' I');if(t.a>r.l)g.push(t.a+' A');f.push('ada tanda '+g.join(', ')+' di kolom tanggal, tapi kolom ringkasan lebih kecil/kosong')}if(r.prev)f.push('baca ke-2 mengoreksi, semula S'+r.prev.s+' I'+r.prev.i+' L'+r.prev.l);if(r.j!=null&&sum(r)!==r.j&&!r.okSum)f.push('S+I+L='+sum(r)+', tertulis '+r.j);if(r.ragu&&!r.prev)f.push('pembaca ragu');return f};
 const tc=s=>String(s||'').toLowerCase().replace(/(^|[\s\-'.])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase());
 const nk=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[^a-z]/g,'');
 function dice(a,b){a=nk(a);b=nk(b);if(!a||!b)return 0;if(a===b)return 1;if(a.length<2||b.length<2)return 0;
@@ -755,7 +756,7 @@ function renderReview(){
   rvSum(s);
 }
 const fcell=(r,k)=>{const f=flagOf(r);return f.length?esc(f.join('; '))+' <button data-okrow="'+k+'">OK</button>'+(r.prev?' <button data-undo="'+k+'">Pakai semula</button>':'')+(markGap(r)&&!r.okMark?' <button data-mark="'+k+'">Isi dari tanda</button>':''):''};
-function rowHtml(r,k){const f=flagOf(r);return `<tr data-k="${k}" class="${f.length?'warn':''}"><td class="num">${esc(r.no)}</td><td><input class="nis" data-f="nis" inputmode="numeric" value="${esc(r.nis)}" aria-label="NIS"></td><td><input class="nm" data-f="nama" value="${esc(r.nama)}" aria-label="Nama"></td><td><input class="n" data-f="s" type="number" min="0" inputmode="numeric" value="${r.s}" aria-label="Sakit"></td><td><input class="n" data-f="i" type="number" min="0" inputmode="numeric" value="${r.i}" aria-label="Ijin"></td><td><input class="n" data-f="l" type="number" min="0" inputmode="numeric" value="${r.l}" aria-label="Lain-lain"></td><td class="small mut" style="white-space:nowrap;font-family:ui-monospace,monospace">${esc(r.hari||'')}</td><td class="num" style="text-align:center">${r.j==null?'':esc(r.j)}</td><td class="f">${fcell(r,k)}</td><td><button class="x" data-delrow="${k}" aria-label="Hapus baris">×</button></td></tr>`}
+function rowHtml(r,k){const f=flagOf(r);return `<tr data-k="${k}" class="${f.length?'warn':''}"><td class="num">${esc(r.no)}</td><td><input class="nis" data-f="nis" inputmode="numeric" value="${esc(r.nis)}" aria-label="NIS"></td><td><input class="nm" data-f="nama" value="${esc(r.nama)}" aria-label="Nama"></td><td><input class="n" data-f="s" type="number" min="0" inputmode="numeric" value="${r.s}" aria-label="Sakit"></td><td><input class="n" data-f="i" type="number" min="0" inputmode="numeric" value="${r.i}" aria-label="Ijin"></td><td><input class="n" data-f="l" type="number" min="0" inputmode="numeric" value="${r.l}" aria-label="Lain-lain"></td><td class="small mut" style="white-space:nowrap;font-family:ui-monospace,monospace">${esc(r.hari||'')}</td><td class="num" style="text-align:center">${r.j==null?'<span class="mut small">kosong</span>':esc(r.j)}</td><td class="f">${fcell(r,k)}</td><td><button class="x" data-delrow="${k}" aria-label="Hapus baris">×</button></td></tr>`}
 function rvSum(s){const t=s.siswa.reduce((a,r)=>(a.s+=r.s,a.i+=r.i,a.l+=r.l,a),{s:0,i:0,l:0});const f=s.siswa.filter(r=>flagOf(r).length).length;
   $('#rvSum').innerHTML=`<span>${s.siswa.length} siswa</span><span style="color:var(--s)">S ${t.s}</span><span style="color:var(--i)">I ${t.i}</span><span style="color:var(--l)">L ${t.l}</span>${f?`<span style="color:var(--l)">${f} baris perlu dicek</span>`:'<span style="color:var(--i)">Semua cocok</span>'}`}
 
@@ -901,8 +902,8 @@ $('#rvBody').addEventListener('click',e=>{const s=curScan();const ok=e.target.cl
   const un=e.target.closest('[data-undo]');
   if(un){const r=s.siswa[+un.dataset.undo];Object.assign(r,{s:r.prev.s,i:r.prev.i,l:r.prev.l,j:r.prev.j});delete r.prev;r.ragu=false;persist(s);renderReview();renderScan()}
   const mk=e.target.closest('[data-mark]');
-  if(mk){const r=s.siswa[+mk.dataset.mark],t=marks(r);r.s=Math.max(r.s,t.s);r.i=Math.max(r.i,t.i);r.l=Math.max(r.l,t.a);r.j=sum(r);r.okMark=true;persist(s);renderReview();renderScan()}
-  if(ok){const r=s.siswa[+ok.dataset.okrow];r.ragu=false;r.okMark=true;delete r.prev;r.j=sum(r);persist(s);renderReview();renderScan()}
+  if(mk){const r=s.siswa[+mk.dataset.mark],t=marks(r);r.s=Math.max(r.s,t.s);r.i=Math.max(r.i,t.i);r.l=Math.max(r.l,t.a);r.okMark=true;persist(s);renderReview();renderScan()}
+  if(ok){const r=s.siswa[+ok.dataset.okrow];r.ragu=false;r.okMark=true;r.okSum=true;delete r.prev;persist(s);renderReview();renderScan()}
   if(dl){s.siswa.splice(+dl.dataset.delrow,1);persist(s);renderReview();renderScan()}});
 $('#rkSort').addEventListener('change',e=>{S.sort=e.target.value;saveSet();renderRekap()});
 $('#hari').addEventListener('change',e=>{const m=e.target.dataset.hari;if(!m)return;S.hari[S.ta+'-'+m]=Math.max(0,parseInt(e.target.value,10)||0);saveSet();renderRekap()});
@@ -925,7 +926,7 @@ $('#bkOut').addEventListener('click',()=>{const d=JSON.stringify({app:'rekap-abs
 $('#bkIn').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const j=JSON.parse(await f.text());if(!Array.isArray(j.scans))throw new Error('Format tidak dikenal');
     if(j.setelan){const t=j.setelan;Object.assign(S,{sekolah:t.sekolah||S.sekolah,kelas:t.kelas||S.kelas,smt:t.smt||S.smt,ta:t.ta||S.ta});Object.assign(S.walis,t.walis||{});Object.assign(S.hari,t.hari||{})}saveSet();let n=0;
-    for(const s of j.scans){if(!s||!s.id||!Array.isArray(s.siswa))continue;const x={id:String(s.id).replace(/[^\w-]/g,''),kelas:String(s.kelas==null?(S.kelas||''):s.kelas).trim(),bulan:+s.bulan||0,tahun:+s.tahun||0,nama:String(s.nama||''),created:+s.created||Date.now(),by:String(s.by||''),status:'ok',siswa:s.siswa.map(r=>({no:+r.no||0,nis:String(r.nis||''),nama:String(r.nama||''),s:+r.s||0,i:+r.i||0,l:+r.l||0,j:r.j==null?null:+r.j,ragu:!!r.ragu,hari:String(r.hari||'').slice(0,60),okMark:!!r.okMark,...(r.prev?{prev:{s:+r.prev.s||0,i:+r.prev.i||0,l:+r.prev.l||0,j:r.prev.j==null?null:+r.prev.j}}:{})}))};
+    for(const s of j.scans){if(!s||!s.id||!Array.isArray(s.siswa))continue;const x={id:String(s.id).replace(/[^\w-]/g,''),kelas:String(s.kelas==null?(S.kelas||''):s.kelas).trim(),bulan:+s.bulan||0,tahun:+s.tahun||0,nama:String(s.nama||''),created:+s.created||Date.now(),by:String(s.by||''),status:'ok',siswa:s.siswa.map(r=>({no:+r.no||0,nis:String(r.nis||''),nama:String(r.nama||''),s:+r.s||0,i:+r.i||0,l:+r.l||0,j:r.j==null?null:+r.j,ragu:!!r.ragu,hari:String(r.hari||'').slice(0,60),okMark:!!r.okMark,okSum:!!r.okSum,...(r.prev?{prev:{s:+r.prev.s||0,i:+r.prev.i||0,l:+r.prev.l||0,j:r.prev.j==null?null:+r.prev.j}}:{})}))};
       scans=scans.filter(y=>y.id!==x.id);scans.push(x);persist(x);n++}
     renderAll();toast(n+' foto dipulihkan')}catch(err){toast('Gagal memulihkan: '+err.message)}});
 $('#wipe').addEventListener('click',async e=>{const b=e.currentTarget;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tekan sekali lagi untuk menghapus';setTimeout(()=>{b.dataset.sure='';b.textContent='Hapus semua data'},4000);return}
