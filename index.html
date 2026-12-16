@@ -180,11 +180,13 @@ table.ed .x{min-height:36px;padding:0 10px;color:var(--bad)}
         <button id="rvRedo">Baca ulang</button>
       </div>
       <div class="rvTop shift">
-        <span class="small" style="font-weight:700;align-self:center;flex-basis:100%">Angka masuk ke siswa yang salah (geser 1 baris)? Perbaiki sekaligus:</span>
-        <label>Mulai No<input id="shFrom" type="number" min="1" value="1" inputmode="numeric" style="width:4.8em"></label>
+        <span class="small" style="font-weight:700;align-self:center;flex-basis:100%">Angka masuk ke siswa yang salah (geser 1 baris)? Pilih rentang barisnya, lalu pindahkan sekaligus:</span>
+        <label>Dari No<input id="shFrom" type="number" min="1" value="1" inputmode="numeric" style="width:4.8em"></label>
+        <label>Sampai No<input id="shTo" type="number" min="1" placeholder="akhir" inputmode="numeric" style="width:5.2em"></label>
         <button id="shDn">↓ Pindah ke siswa di bawahnya</button>
         <button id="shUp">↑ Pindah ke siswa di atasnya</button>
       </div>
+      <div id="rvHint" class="warnbox" hidden></div>
       <div id="rvNote" class="warnbox" style="border-left-color:var(--i)" hidden></div>
       <div class="rvGrid">
         <div class="photo" id="rvPhoto"></div>
@@ -422,28 +424,66 @@ FORMAT:
 {"bulan":7,"tahun":2026,"hari_mulai":28,"putar":0,"catatan":[],"kotak":[180,560,930,880],"siswa":[{"no":1,"nis":"16493","nama":"Aira Zalfa Kharisma","hari":". . . S","sakit":1,"ijin":0,"lain":0,"jumlah":1,"ragu":false}]}`;
 const SCHEMA={type:'OBJECT',properties:{bulan:{type:'INTEGER'},tahun:{type:'INTEGER'},hari_mulai:{type:'INTEGER'},putar:{type:'INTEGER'},catatan:{type:'ARRAY',items:{type:'OBJECT',properties:{teks:{type:'STRING'},hari:{type:'ARRAY',items:{type:'INTEGER'}}}}},kotak:{type:'ARRAY',items:{type:'INTEGER'}},siswa:{type:'ARRAY',items:{type:'OBJECT',properties:{no:{type:'INTEGER'},nis:{type:'STRING'},nama:{type:'STRING'},hari:{type:'STRING'},sakit:{type:'INTEGER'},ijin:{type:'INTEGER'},lain:{type:'INTEGER'},jumlah:{type:'INTEGER',nullable:true},ragu:{type:'BOOLEAN'}},required:['no','nis','nama','sakit','ijin','lain','ragu']}}},required:['bulan','tahun','siswa']};
 
-const vPrompt=(v,zoom)=>`You are double-checking another reader's transcription of THIS attendance sheet photo (Indonesian "daftar hadir"). The most common mistake is an OFF-BY-ONE ROW error: values from the right page's summary columns (Sakit, Ijin, Lain-lain, Jumlah) get assigned to the student one row ABOVE or BELOW the correct one, because the right page sits slightly higher or lower than the left page.
-
-Students on the left page (No. Urut: name):
-${v.siswa.map(r=>r.no+': '+r.nama).join('\n')}
-
-The first reader found these non-empty summary rows:
-${JSON.stringify(v.siswa.filter(r=>r.s||r.i||r.l||r.j).map(r=>({no:r.no,nama:r.nama,sakit:r.s,ijin:r.i,lain:r.l,jumlah:r.j})))}
-
-${zoom?'IMAGE 1 is the full photo (rotated upright). IMAGE 2 is an enlarged, contrast-enhanced crop of the right page summary columns (Sakit, Ijin, Lain-lain, Jumlah) of the same sheet: its ruled rows, counted from the first row under the column headers, are the same rows 1, 2, 3... Read the digits from IMAGE 2, and use IMAGE 1 to confirm which row is which.\n\n':''}The second most common mistake is MISSING A SMALL "1": a handwritten 1 is often only a short thin vertical stroke inside the cell. Check every Sakit, Ijin, Lain-lain and Jumlah cell of every student row, including rows the first reader left empty. Do not count the printed column border lines as 1s.
-
-Re-read the right page yourself. Match rows by ROW INDEX, not by pixel height (the pages of the sheet are often offset vertically by a row or more): on the page with the summary columns, the first ruled row under its header ("... Sakit Ijin Lain-lain Jumlah") is row 1 (= student No. 1), the next row is row 2, etc. Confirm using the bottom of the table too (empty rows below the last student must line up on both pages). Ignore the day columns' contents.
-
-Return EVERY row that has any value in Sakit, Ijin, Lain-lain or Jumlah, with its correct row number "no". Transcribe literally: report only digits actually handwritten in those cells. Never derive values from the day-column letters and never calculate Jumlah yourself. Blank cells are 0 (jumlah null). Also return "geser": how far the first reader's values were shifted (0 = correct, -1 = values were placed one row too high/on the student above, +1 = one row too low).
-FORMAT: {"geser":0,"baris":[{"no":2,"sakit":0,"ijin":0,"lain":1,"jumlah":1}]}`;
-const VSCHEMA={type:'OBJECT',properties:{geser:{type:'INTEGER'},baris:{type:'ARRAY',items:{type:'OBJECT',properties:{no:{type:'INTEGER'},sakit:{type:'INTEGER'},ijin:{type:'INTEGER'},lain:{type:'INTEGER'},jumlah:{type:'INTEGER',nullable:true}},required:['no','sakit','ijin','lain']}}},required:['geser','baris']};
-function mergeVerify(v,w){
+const LABEL_TXT=`IMAGE 2 is an enlarged crop of the summary columns (Sakit, Ijin, Lain-lain, Jumlah) of the same sheet, rotated upright. The app has detected the printed row lines and drawn them in thin RED, with a RED row number in the left margin of every row strip. Use these red numbers instead of counting rows yourself:
+- "label_pertama": the red number of the FIRST STUDENT ROW, i.e. the first ruled row directly under the column header (the row of student No. 1).
+- "ringkasan": for EVERY red-numbered strip that contains any handwritten value in Sakit, Ijin, Lain-lain or Jumlah, report {"label": red number, "sakit", "ijin", "lain", "jumlah"}. Read only what is handwritten inside that strip, between its two red lines; blank cells are 0 (jumlah null). A handwritten 1 is often only a short thin stroke — do not miss it, and do not count printed column borders. Ignore the header and the footer rows (JUMLAH / Presensi).`;
+const vPrompt=v=>`You are re-reading the summary columns of THIS Indonesian attendance sheet photo.\n\n${LABEL_TXT}\n\nFORMAT: {"label_pertama":1,"ringkasan":[{"label":3,"sakit":2,"ijin":0,"lain":1,"jumlah":3}]}`;
+const RSCHEMA={type:'ARRAY',items:{type:'OBJECT',properties:{label:{type:'INTEGER'},sakit:{type:'INTEGER'},ijin:{type:'INTEGER'},lain:{type:'INTEGER'},jumlah:{type:'INTEGER',nullable:true}},required:['label','sakit','ijin','lain']}};
+const VSCHEMA={type:'OBJECT',properties:{label_pertama:{type:'INTEGER'},ringkasan:RSCHEMA},required:['label_pertama','ringkasan']};
+const FSCHEMA=JSON.parse(JSON.stringify(SCHEMA));FSCHEMA.properties.label_pertama={type:'INTEGER'};FSCHEMA.properties.ringkasan=RSCHEMA;
+function mergeLabels(v,w,maxLabel,flag){
   const n=x=>{const k=parseInt(x,10);return Number.isFinite(k)&&k>0?k:0};
-  const m=new Map();for(const b of (w&&w.baris)||[]){const no=n(b.no);if(no)m.set(no,b)}
+  const lp=n(w&&w.label_pertama);if(!lp||lp>maxLabel)return -1;
+  const m=new Map();for(const b of (w&&w.ringkasan)||[]){const lb=n(b.label);if(lb>=lp)m.set(lb-lp+1,b)}
   let ch=0;
-  for(const r of v.siswa){const b=m.get(r.no);const s=b?n(b.sakit):0,i=b?n(b.ijin):0,l=b?n(b.lain):0;
-    if(s!==r.s||i!==r.i||l!==r.l){r.prev={s:r.s,i:r.i,l:r.l,j:r.j};r.s=s;r.i=i;r.l=l;r.j=b&&b.jumlah!=null&&b.jumlah!==''?n(b.jumlah):null;r.ragu=true;ch++}}
+  for(const r of v.siswa){const b=m.get(r.no);const s=b?n(b.sakit):0,i=b?n(b.ijin):0,l=b?n(b.lain):0,j=b&&b.jumlah!=null&&b.jumlah!==''?n(b.jumlah):null;
+    if(s!==r.s||i!==r.i||l!==r.l){if(flag){r.prev={s:r.s,i:r.i,l:r.l,j:r.j};r.ragu=true}r.s=s;r.i=i;r.l=l;r.j=j;ch++}else if(j!==r.j)r.j=j}
   return ch;
+}
+function labelRows(src){
+  const W=src.width,H=src.height,sw=Math.min(420,W),k=sw/W,sh=Math.round(H*k);
+  const t=document.createElement('canvas');t.width=sw;t.height=sh;const tx=t.getContext('2d');tx.drawImage(src,0,0,sw,sh);
+  const d=tx.getImageData(0,0,sw,sh).data,L=new Float32Array(sw*sh);
+  for(let i=0,j=0;i<d.length;i+=4,j++)L[j]=(d[i]*77+d[i+1]*150+d[i+2]*29)/256;
+  // integral image for local mean
+  const I=new Float64Array((sw+1)*(sh+1));
+  for(let y=0;y<sh;y++){let row=0;for(let x=0;x<sw;x++){row+=L[y*sw+x];I[(y+1)*(sw+1)+x+1]=I[y*(sw+1)+x+1]+row}}
+  const srt=Array.from(L).filter((_,i)=>i%7===0).sort((a,b)=>a-b),paper=srt[Math.floor(srt.length*.8)];
+  const R=12,D=new Uint8Array(sw*sh),P=new Uint8Array(sw*sh);
+  for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){const x0=Math.max(0,x-R),x1=Math.min(sw,x+R+1),y0=Math.max(0,y-R),y1=Math.min(sh,y+R+1);
+    const m=(I[y1*(sw+1)+x1]-I[y0*(sw+1)+x1]-I[y1*(sw+1)+x0]+I[y0*(sw+1)+x0])/((x1-x0)*(y1-y0));
+    P[y*sw+x]=m>paper*0.72?1:0;D[y*sw+x]=(P[y*sw+x]&&L[y*sw+x]<m*0.86)?1:0}
+  // paper columns: mean brightness high-ish; skip dark background columns and vertical rules
+  const colOk=new Uint8Array(sw);for(let x=0;x<sw;x++){let pp=0,dk=0;for(let y=0;y<sh;y++){pp+=P[y*sw+x];dk+=D[y*sw+x]}colOk[x]=(pp>sh*0.3&&dk<pp*0.35)?1:0}
+  // per row: is it on paper? (bright)
+  let best=null;
+  for(let s=-0.06;s<=0.0601;s+=0.003){
+    const prof=new Float32Array(sh),cnt=new Float32Array(sh);
+    for(let x=0;x<sw;x+=2){if(!colOk[x])continue;const off=s*x;for(let y=0;y<sh;y++){const yy=Math.round(y+off);if(yy<0||yy>=sh)continue;const j=yy*sw+x;if(!P[j])continue;cnt[y]++;prof[y]+=D[j]}}
+    let sq=0;for(let y=0;y<sh;y++){prof[y]=cnt[y]>8?prof[y]/cnt[y]:0;sq+=prof[y]*prof[y]}
+    if(!best||sq>best.sq)best={s,prof,sq};
+  }
+  const p=best.prof,lines=[];
+  for(let y=1;y<sh-1;){if(p[y]>=0.36){let e=y,m=y;while(e<sh&&p[e]>=0.25){if(p[e]>p[m])m=e;e++}lines.push(m);y=e+1}else y++}
+  const gaps=[];for(let i=1;i<lines.length;i++)gaps.push(lines[i]-lines[i-1]);
+  const sg=gaps.slice().sort((a,b)=>a-b),med=sg[Math.floor(sg.length/2)]||0;
+  const ln=[lines[0]];for(let i=1;i<lines.length;i++){if(lines[i]-ln[ln.length-1]<0.55*med)continue;ln.push(lines[i])}
+  const rows=[];
+  for(let i=1;i<ln.length;i++){const g=ln[i]-ln[i-1],r=g/med;
+    if(r<1.5)rows.push([ln[i-1],ln[i]]);
+    else if(rows.some(Boolean)){const n=Math.round(r);for(let q=0;q<n;q++)rows.push([ln[i-1]+g*q/n,ln[i-1]+g*(q+1)/n])}
+    else rows.push(null)}
+  return {s:best.s,k,lines:ln,med,rows};
+}
+
+function drawLabels(c,R){
+  const M=Math.round(Math.max(90,c.width*0.12)),o=document.createElement('canvas');o.width=c.width+M;o.height=c.height;
+  const x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,o.width,o.height);x.drawImage(c,M,0);
+  x.strokeStyle='rgba(225,0,0,.75)';x.lineWidth=Math.max(2,c.height/1500);
+  for(const l of R.lines){const y=l/R.k;x.beginPath();x.moveTo(M,y);x.lineTo(o.width,y+R.s*c.width);x.stroke()}
+  x.fillStyle='#e00000';x.textAlign='right';x.textBaseline='middle';let n=0;
+  for(const r of R.rows){if(!r)continue;n++;const y=(r[0]+r[1])/2/R.k;x.font='bold '+Math.round(Math.min(M*0.42,(r[1]-r[0])/R.k*0.72))+'px sans-serif';x.fillText(String(n),M-8,y)}
+  return {canvas:o,n};
 }
 const MARK=/^[SIAD]$/i,EMPTY=/^[.\-·,']$/;
 function cleanMarks(v){
@@ -493,7 +533,7 @@ function enhance(ctx,w,h){
 function rotCanvas(src,deg){if(!deg)return src;const c=document.createElement('canvas');c.width=deg%180?src.height:src.width;c.height=deg%180?src.width:src.height;const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(deg*Math.PI/180);x.drawImage(src,-src.width/2,-src.height/2);return c}
 const toBlobP=(c,q)=>new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('Foto tidak bisa diproses')),'image/jpeg',q));
 async function rotBlob(blob,deg){const u=URL.createObjectURL(blob);try{const im=new Image();im.src=u;await im.decode();const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);return await toBlobP(rotCanvas(c,deg),.9)}finally{URL.revokeObjectURL(u)}}
-async function cropSummary(file,k,deg){
+async function cropSummary(file,k,deg,asCanvas){
   const u=URL.createObjectURL(file);
   try{
     const im=new Image();im.src=u;await im.decode();const W=im.naturalWidth,H=im.naturalHeight;
@@ -504,7 +544,7 @@ async function cropSummary(file,k,deg){
     const c=document.createElement('canvas');c.width=Math.round(sw*sc);c.height=Math.round(sh*sc);
     const ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(im,sx,sy,sw,sh,0,0,c.width,c.height);
     const r=rotCanvas(c,deg),rx=r.getContext('2d');enhance(rx,r.width,r.height);
-    return await toBlobP(r,.92);
+    if(asCanvas)return r;return await toBlobP(r,.92);
   }finally{URL.revokeObjectURL(u)}
 }
 async function prep(file){
@@ -636,6 +676,12 @@ async function addFiles(files){
   for(const [sc,f] of add){try{const b=await prep(f);if(sc.removed)continue;blobs[sc.id]=b;origs[sc.id]=f;imgs[sc.id]=URL.createObjectURL(b);sc.status=api.dailyOut&&api.mode==='gemini'?'err':'wait';if(sc.status==='err')sc.err=DAILY;idbPut(sc)}catch(e){sc.status='err';sc.err='Foto tidak bisa dibuka'}renderScan();run()}
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function labeledCrop(file,k,deg){
+  const c=await cropSummary(file,k,deg,true);let R=null;try{R=labelRows(c)}catch(e){}
+  const n=R?R.rows.filter(Boolean).length:0;
+  if(!R||n<12)return {blob:await toBlobP(c,.92),n:0};
+  const L=drawLabels(c,R);return {blob:await toBlobP(L.canvas,.9),n:L.n};
+}
 async function imgSize(b){const u=URL.createObjectURL(b);try{const im=new Image();im.src=u;await im.decode();return {w:im.naturalWidth,h:im.naturalHeight}}finally{URL.revokeObjectURL(u)}}
 let idbP=null;
 function idb(){if(!idbP)idbP=new Promise((res,rej)=>{try{const q=indexedDB.open('rekapAbsenFoto',1);q.onupgradeneeded=()=>q.result.createObjectStore('p');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}catch(e){rej(e)}});return idbP}
@@ -649,15 +695,18 @@ async function restorePending(){const all=await idbOp('readonly',st=>st.getAll()
 async function readOne(sc){
   sc.status='read';sc.cancel=false;sc.ctl=new AbortController();renderScan();
   try{
-    let fcrop=null;if(S.verify===false){try{const d=await imgSize(blobs[sc.id]);if(d.w>=d.h)fcrop=await cropSummary(origs[sc.id]||blobs[sc.id],null,0)}catch(e){}}
-    const v=norm(await ask(fcrop?[blobs[sc.id],fcrop]:blobs[sc.id],fcrop?PROMPT+'\n\nIMAGE 2 is an enlarged, contrast-enhanced crop of the right part of the same photo (the day columns and the summary columns Sakit, Ijin, Lain-lain, Jumlah). Use it to read small or faint handwritten digits, and IMAGE 1 to match each row to its student by row index.':PROMPT,SCHEMA,sc,'Membaca…'));
+    let fcrop=null;if(S.verify===false){try{const d=await imgSize(blobs[sc.id]);if(d.w>=d.h*1.05)fcrop=await labeledCrop(origs[sc.id]||blobs[sc.id],null,0)}catch(e){}}
+    const fl=fcrop&&fcrop.n;
+    const raw=await ask(fcrop?[blobs[sc.id],fcrop.blob]:blobs[sc.id],fl?PROMPT+'\n\n'+LABEL_TXT+'\nUse the red-numbered ringkasan as the authoritative source for the summary values; still fill siswa with names, NIS and hari.\nAdd "label_pertama" and "ringkasan" to the JSON.':fcrop?PROMPT+'\n\nIMAGE 2 is an enlarged, contrast-enhanced crop of the right part of the same photo. Use it to read small or faint handwritten digits.':PROMPT,fl?FSCHEMA:SCHEMA,sc,'Membaca…');
+    const v=norm(raw);
+    if(fl){const ch=mergeLabels(v,raw,fcrop.n,false);v.lab=ch>=0}
     if(!v.siswa.length)throw new Error('Tidak ada baris siswa yang terbaca. Foto ulang lebih jelas.');
     if(S.verify!==false){
       const src=origs[sc.id]||blobs[sc.id];
       if(v.putar){try{const rb=await rotBlob(blobs[sc.id],v.putar);blobs[sc.id]=rb;if(imgs[sc.id])URL.revokeObjectURL(imgs[sc.id]);imgs[sc.id]=URL.createObjectURL(rb);idbPut(sc)}catch(e){}}
-      let crop=null;try{crop=await cropSummary(src,v.kotak,v.putar)}catch(e){}
-      try{const ch=mergeVerify(v,await ask(crop?[blobs[sc.id],crop]:blobs[sc.id],vPrompt(v,!!crop),VSCHEMA,sc,'Memeriksa ulang angka & posisi baris…'));if(ch)toast(ch+' baris dikoreksi saat pemeriksaan ulang. Cek yang kuning.')}
-      catch(e){if(e&&(e.stop||sc.cancel))throw e;toast('Pemeriksaan ulang dilewati: '+((e&&e.message)||'gagal'))}}
+      let crop=null;try{crop=await labeledCrop(src,v.kotak,v.putar)}catch(e){}
+      if(crop&&crop.n){try{const ch=mergeLabels(v,await ask([blobs[sc.id],crop.blob],vPrompt(v),VSCHEMA,sc,'Membaca ulang kolom angka bernomor…'),crop.n,true);if(ch>0)toast(ch+' baris dikoreksi lewat baris bernomor. Cek yang kuning.');v.lab=ch>=0}
+      catch(e){if(e&&(e.stop||sc.cancel))throw e;toast('Pemeriksaan ulang dilewati: '+((e&&e.message)||'gagal'))}}}
     if(v.putar&&S.verify===false){try{const rb=await rotBlob(blobs[sc.id],v.putar);blobs[sc.id]=rb;if(imgs[sc.id])URL.revokeObjectURL(imgs[sc.id]);imgs[sc.id]=URL.createObjectURL(rb)}catch(e){}}
     delete v.kotak;delete v.putar;Object.assign(sc,v,{status:'ok',err:'',by:api.mode});
     if(sc.bulan&&!sc.tahun)sc.tahun=inferYear(sc.bulan);
@@ -799,7 +848,13 @@ const fcell=(r,k)=>{const f=flagOf(r);return f.length?esc(f.join('; '))+' <butto
 function rowHtml(r,k){const f=flagOf(r);return `<tr data-k="${k}" class="${f.length?'warn':''}"><td class="num">${esc(r.no)}</td><td><input class="nis" data-f="nis" inputmode="numeric" value="${esc(r.nis)}" aria-label="NIS"></td><td><input class="nm" data-f="nama" value="${esc(r.nama)}" aria-label="Nama"></td><td><input class="n" data-f="s" type="number" min="0" inputmode="numeric" value="${r.s}" aria-label="Sakit"></td><td><input class="n" data-f="i" type="number" min="0" inputmode="numeric" value="${r.i}" aria-label="Ijin"></td><td><input class="n" data-f="l" type="number" min="0" inputmode="numeric" value="${r.l}" aria-label="Lain-lain"></td><td class="small mut" style="min-width:9em;max-width:14em">${esc(markTxt(r,(curScan()||{}).hm))}</td><td class="num" style="text-align:center">${r.j==null?'<span class="mut small">kosong</span>':esc(r.j)}</td><td class="f">${fcell(r,k)}</td><td><button class="x" data-delrow="${k}" aria-label="Hapus baris">×</button></td></tr>`}
 const rng=a=>{a=[...new Set(a)].sort((x,y)=>x-y);const o=[];for(let i=0;i<a.length;){let j=i;while(j+1<a.length&&a[j+1]===a[j]+1)j++;o.push(j>i?a[i]+'–'+a[j]:''+a[i]);i=j+1}return o.join(', ')};
 const noteTxt=s=>(s.catatan||[]).map(c=>c.teks+(c.hari.length?' (tgl '+rng(c.hari)+')':'')).join('; ');
-function rvSum(s){const nt=noteTxt(s),nb=$('#rvNote');nb.hidden=!nt;nb.textContent=nt?'Catatan kegiatan di lembar ini, tidak dihitung sebagai absen: '+nt:'';const t=s.siswa.reduce((a,r)=>(a.s+=r.s,a.i+=r.i,a.l+=r.l,a),{s:0,i:0,l:0});const f=s.siswa.filter(r=>flagOf(r).length).length;
+function offsetHint(s){
+  const by=new Map(s.siswa.map(r=>[r.no,r]));const M=s.siswa.map(r=>({no:r.no,t:marks(r)})).filter(x=>x.t.full);if(M.length<8)return null;
+  const sc=off=>{let a=0;for(const x of M){const r=by.get(x.no+off);if(!r)continue;if(!(x.t.s+x.t.i+x.t.a)&&!(r.s+r.i+r.l))continue;if(x.t.s===r.s&&x.t.i===r.i&&x.t.a===r.l)a++}return a};
+  const s0=sc(0),sp=sc(1),sm=sc(-1),b=sp>=sm?1:-1,sb=Math.max(sp,sm);
+  return sb>=s0+3&&sb>=2*s0?{off:b,s0,sb}:null;
+}
+function rvSum(s){const hn=offsetHint(s),hb=$('#rvHint');hb.hidden=!hn;hb.innerHTML=hn?`Angka Sakit/Ijin/Lain-lain tampaknya <b>bergeser 1 baris</b>: ${hn.sb} siswa cocok dengan tanda harian bila angkanya dipindah ke siswa ${hn.off>0?'di atasnya':'di bawahnya'}, dibanding ${hn.s0} siswa sekarang. <button data-fixoff="${hn.off}" style="min-height:36px;margin-left:6px">Pindahkan semua</button>`:'';const nt=noteTxt(s),nb=$('#rvNote');nb.hidden=!nt;nb.textContent=nt?'Catatan kegiatan di lembar ini, tidak dihitung sebagai absen: '+nt:'';const t=s.siswa.reduce((a,r)=>(a.s+=r.s,a.i+=r.i,a.l+=r.l,a),{s:0,i:0,l:0});const f=s.siswa.filter(r=>flagOf(r).length).length;
   $('#rvSum').innerHTML=`<span>${s.siswa.length} siswa</span><span style="color:var(--s)">S ${t.s}</span><span style="color:var(--i)">I ${t.i}</span><span style="color:var(--l)">L ${t.l}</span>${f?`<span style="color:var(--l)">${f} baris perlu dicek</span>`:'<span style="color:var(--i)">Semua cocok</span>'}`}
 
 function renderRekap(){
@@ -926,15 +981,16 @@ $('#rvBulan').addEventListener('change',e=>{const s=curScan();s.bulan=+e.target.
 $('#rvTahun').addEventListener('change',e=>{const s=curScan();s.tahun=+e.target.value||0;persist(s);renderAll()});
 $('#rvZoom').addEventListener('click',()=>{zoom=!zoom;$('#rvPhoto').classList.toggle('zoom',zoom);$('#rvZoom').textContent=zoom?'Perkecil foto':'Perbesar foto'});
 $('#rvAdd').addEventListener('click',()=>{const s=curScan();s.siswa.push({no:(s.siswa.length?Math.max(...s.siswa.map(r=>r.no)):0)+1,nis:'',nama:'',s:0,i:0,l:0,j:null,ragu:false});persist(s);renderReview()});
-function shiftVals(dir){const s=curScan();const from=Math.max(1,parseInt($('#shFrom').value,10)||1);
-  const rows=s.siswa.filter(r=>r.no>=from).sort((a,b)=>a.no-b.no);if(!rows.length)return;
+function shiftVals(dir,f0,t0){const s=curScan();const from=f0||Math.max(1,parseInt($('#shFrom').value,10)||1),to=t0||parseInt($('#shTo').value,10)||1e9;
+  const rows=s.siswa.filter(r=>r.no>=from&&r.no<=to).sort((a,b)=>a.no-b.no);if(!rows.length)return;
   const vals=rows.map(r=>({s:r.s,i:r.i,l:r.l,j:r.j})),z={s:0,i:0,l:0,j:null};
   const lost=dir>0?vals[vals.length-1]:vals[0];
   const nv=dir>0?[z,...vals.slice(0,-1)]:[...vals.slice(1),z];
   rows.forEach((r,k)=>{Object.assign(r,nv[k]);delete r.prev;r.ragu=false});
   persist(s);renderReview();renderScan();
-  toast('Angka mulai No '+from+' dipindah '+(dir>0?'turun':'naik')+' 1 baris'+(lost.s||lost.i||lost.l?'. Perhatian: angka di ujung tabel terbuang, cek lagi.':'.'));
+  toast('Angka No '+from+(to<1e9?'–'+to:' ke bawah')+' dipindah '+(dir>0?'turun':'naik')+' 1 baris'+(lost.s||lost.i||lost.l?'. Perhatian: angka di ujung tabel terbuang, cek lagi.':'.'));
 }
+$('#rvHint').addEventListener('click',e=>{const b=e.target.closest('[data-fixoff]');if(b)shiftVals(+b.dataset.fixoff>0?-1:1,1,1e9)});
 $('#shDn').addEventListener('click',()=>shiftVals(1));$('#shUp').addEventListener('click',()=>shiftVals(-1));
 $('#rvRedo').addEventListener('click',()=>{const s=curScan();if(!blobs[s.id])return;s.status='wait';tab('scan');run()});
 $('#rvBody').addEventListener('input',e=>{const t=e.target,f=t.dataset.f;if(!f)return;const tr=t.closest('tr'),k=+tr.dataset.k,s=curScan(),r=s.siswa[k];
