@@ -118,10 +118,10 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
         </div>
         <details class="tips"><summary>Tips foto &amp; arti mode</summary>
           <ul>
-            <li>Foto <b>seluruh lembar</b>: dari nama sampai kolom Jumlah, termasuk tulisan "Bulan / Tahun".</li>
+            <li>Foto <b>seluruh lembar</b> (tanggal 1–31 sampai kolom Jumlah). Aplikasi memetakan sendiri setiap baris dan kotak, lalu mencocokkan tanda S/I/A wali kelas dengan hitungan sekretaris.</li>
             <li>Kertas rata, terang, tanpa bayangan. Foto tegak atau mendatar sama-sama boleh.</li>
-            <li><b>Teliti</b>: paling akurat, cocok untuk semua foto. Butuh 2× kuota.</li>
-            <li><b>Cepat</b>: hemat kuota, khusus foto mendatar. Foto tegak otomatis dibaca Teliti.</li>
+            <li><b>Teliti</b>: isi kotak dibaca 2× dan dibandingkan. Paling akurat, 2× kuota.</li>
+            <li><b>Cepat</b>: isi kotak dibaca 1×. Hemat kuota.</li>
           </ul>
         </details>
         <div class="acts">
@@ -208,9 +208,10 @@ table.ed .x{min-height:36px;padding:0 10px;color:var(--bad)}
           <div class="scroll"><table class="ed"><thead><tr><th>No</th><th>NIS</th><th>Nama</th><th style="color:var(--s)">S</th><th style="color:var(--i)">I</th><th style="color:var(--l)">L</th><th>Tanda di<br>kolom tanggal</th><th>Jumlah<br>di kertas</th><th>Catatan</th><th></th></tr></thead><tbody id="rvBody"></tbody></table></div>
           <p class="small mut" style="margin-bottom:4px">Baris <b>kuning</b> perlu dicocokkan dengan foto. Perbaiki angkanya bila perlu, lalu tekan <b>OK</b>. Tersimpan otomatis.</p>
           <details class="tips"><summary>Kenapa baris jadi kuning?</summary><ul>
-            <li>S+I+L tidak sama dengan Jumlah yang ditulis guru.</li>
+            <li>Hitungan sekretaris (kolom Sakit/Ijin/Lain-lain) berbeda dengan tanda S/I/A wali kelas. Rekap memakai tanda wali kelas; tekan "Pakai tulisan sekretaris" bila sebaliknya.</li>
+            <li>S+I+L tidak sama dengan Jumlah yang ditulis.</li>
             <li>Ada tanda S/I/A di kolom tanggal yang tidak tercatat di ringkasan.</li>
-            <li>Pembaca ragu, atau bacaan kedua berbeda dengan yang pertama.</li>
+            <li>Isi kotak terbaca berbeda pada bacaan pertama dan kedua (mode Teliti).</li>
             <li>"Jumlah di kertas" hanya menyalin tulisan guru; total rekap selalu dihitung dari S+I+L.</li></ul></details>
         </div>
       </div>
@@ -392,6 +393,120 @@ table.rk tfoot td{font-weight:800;border-top:2px solid var(--ink)}
 <div id="toast" role="status"></div>
 
 <script>
+// Grid engine: maps the attendance table geometrically (no AI) and builds tile sheets.
+const GE=(()=>{
+function gray(c){const x=c.getContext('2d'),W=c.width,H=c.height,d=x.getImageData(0,0,W,H).data,g=new Float32Array(W*H);for(let i=0,j=0;i<d.length;i+=4,j++)g[j]=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];return g}
+function binarize(g,W,H){ // g < boxmean(25) - 12
+  const I=new Float64Array((W+1)*(H+1));
+  for(let y=0;y<H;y++){let s=0;for(let x=0;x<W;x++){s+=g[y*W+x];I[(y+1)*(W+1)+x+1]=I[y*(W+1)+x+1]+s}}
+  const b=new Uint8Array(W*H),R=12;
+  for(let y=0;y<H;y++){const y0=Math.max(0,y-R),y1=Math.min(H,y+R+1);for(let x=0;x<W;x++){const x0=Math.max(0,x-R),x1=Math.min(W,x+R+1);
+    const m=(I[y1*(W+1)+x1]-I[y0*(W+1)+x1]-I[y1*(W+1)+x0]+I[y0*(W+1)+x0])/((x1-x0)*(y1-y0));b[y*W+x]=g[y*W+x]<m-12?1:0}}
+  return b}
+function runsH(b,W,H,L){const out=new Uint8Array(W*H);
+  for(let y=0;y<H;y++){let s=-1;for(let x=0;x<=W;x++){const on=x<W&&(b[y*W+x]||(y>0&&b[(y-1)*W+x])||(y<H-1&&b[(y+1)*W+x]));
+    if(on&&s<0)s=x;else if(!on&&s>=0){if(x-s>=L)for(let q=s;q<x;q++)if(b[y*W+q])out[y*W+q]=1;s=-1}}}return out}
+function runsV(b,W,H,L){const out=new Uint8Array(W*H);
+  for(let x=0;x<W;x++){let s=-1;for(let y=0;y<=H;y++){const on=y<H&&(b[y*W+x]||(x>0&&b[y*W+x-1])||(x<W-1&&b[y*W+x+1]));
+    if(on&&s<0)s=y;else if(!on&&s>=0){if(y-s>=L)for(let q=s;q<y;q++)if(b[q*W+x])out[q*W+x]=1;s=-1}}}return out}
+function peaks(p,thr,mind){const idx=[];let i=0;const n=p.length;
+  while(i<n){if(p[i]>=thr){let j=i,k=i;while(j<n&&p[j]>=thr*0.5){if(p[j]>p[k])k=j;j++}idx.push(k);i=j}else i++}
+  const out=[];for(const k of idx){if(out.length&&k-out[out.length-1]<mind){if(p[k]>p[out[out.length-1]])out[out.length-1]=k}else out.push(k)}return out}
+const median=a=>{if(!a.length)return 0;const s=Float64Array.from(a).sort();return s[s.length>>1]};
+function fit(ys,xs){const n=ys.length;if(n<3)return [0,xs[0]];let my=0,mx=0;for(let i=0;i<n;i++){my+=ys[i];mx+=xs[i]}my/=n;mx/=n;let a=0,c=0;for(let i=0;i<n;i++){a+=(ys[i]-my)*(xs[i]-mx);c+=(ys[i]-my)**2}const k=c?a/c:0;return [k,mx-k*my]}
+const xat=(l,y)=>l.f[0]*y+l.f[1];
+function vlines(vm,W,H){const nb=8,bands=[];
+  for(let k=0;k<nb;k++){const y0=Math.floor(H*(0.06+0.88*k/nb)),y1=Math.floor(H*(0.06+0.88*(k+1)/nb)),p=new Float32Array(W);
+    for(let y=y0;y<y1;y++)for(let x=0;x<W;x++)p[x]+=vm[y*W+x];const q=new Float32Array(W);for(let x=0;x<W;x++)q[x]=((p[x-1]||0)+2*p[x]+(p[x+1]||0))/4/(y1-y0);
+    bands.push([(y0+y1)/2,peaks(q,0.3,7)])}
+  const mid=nb>>1,lines=[];
+  for(const x of bands[mid][1]){const pts=[[bands[mid][0],x]];
+    for(const bi of [...Array(nb).keys()].filter(i=>i>mid).concat([...Array(mid).keys()].reverse())){
+      let ref=pts[0][1],bd=1e9;for(const p of pts){const d=Math.abs(p[0]-bands[bi][0]);if(d<bd){bd=d;ref=p[1]}}
+      let best=null;for(const q of bands[bi][1])if(Math.abs(q-ref)<9&&(best===null||Math.abs(q-ref)<Math.abs(best-ref)))best=q;
+      if(best!==null)pts.push([bands[bi][0],best])}
+    lines.push({f:fit(pts.map(p=>p[0]),pts.map(p=>p[1])),xm:x,n:pts.length})}
+  return lines}
+function mergeCols(lines){const xs=lines.map(l=>l.xm),g=[];for(let i=1;i<xs.length;i++)g.push(xs[i]-xs[i-1]);
+  const sm=g.filter(v=>v>15&&v<45),dw=sm.length?median(sm):26,keep=[lines[0]];let i=1;
+  while(i<lines.length){const gap=lines[i].xm-keep[keep.length-1].xm;
+    if(gap<0.72*dw){const nxt=i+1<lines.length?lines[i+1].xm-keep[keep.length-1].xm:1e9;if(nxt<=1.3*dw){i++;continue}if(lines[i].n>keep[keep.length-1].n)keep[keep.length-1]=lines[i];i++;continue}
+    keep.push(lines[i]);i++}
+  return {lines:keep,dw}}
+function rawLines(hm,W,H,c){const ym=H/2,w=xat(c.R,ym)-xat(c.L,ym),x0=Math.max(0,Math.floor(xat(c.L,ym)+w*.25)),x1=Math.min(W-1,Math.floor(xat(c.R,ym)-w*.25)),p=new Float32Array(H);
+  if(x1<x0)return [];for(let y=0;y<H;y++){let s=0;for(let x=x0;x<=x1;x++)s+=hm[y*W+x];p[y]=s/(x1-x0+1)}return peaks(p,0.4,5)}
+function headerRows(yl){if(yl.length<12)return null;const g=[];for(let i=1;i<yl.length;i++)g.push(yl[i]-yl[i-1]);
+  const m0=median(g),med=median(g.filter(v=>v>0.5*m0&&v<1.5*m0)),ok=x=>x>=0.72*med&&x<=1.32*med;
+  const body=j=>{const rows=[yl[j]];let last=yl[j];for(let k=j+1;k<yl.length;k++){const d=yl[k]-last,r=d/med;
+      if(r<0.55)continue;if(r<=1.45)rows.push(yl[k]);else if(rows.length>=4&&r<=5.5){const q=Math.round(r);for(let t=1;t<=q;t++)rows.push(last+d*t/q)}else break;last=yl[k];if(rows.length>50)break}return rows};
+  for(let i=0;i<g.length-6;i++)if(g[i]>=1.3*med&&g[i]<=2.7*med&&g.slice(i+1,i+7).every(ok)){const r=body(i+1);if(r.length>=26)return {rows:r,med}}
+  let bs=0,be=0,i=0;while(i<g.length){let j=i;while(j<g.length&&ok(g[j]))j++;if(j-i>be-bs){bs=i;be=j}i=Math.max(j,i+1)}
+  return be-bs>=20?{rows:body(bs),med}:null}
+function build(canvas){
+  const W=canvas.width,H=canvas.height,g=gray(canvas),b=binarize(g,W,H),hm=runsH(b,W,H,Math.floor(W/45)),vm=runsV(b,W,H,Math.floor(H/45));
+  const VL=vlines(vm,W,H);if(VL.length<6)return null;const {lines,dw}=mergeCols(VL);
+  const cols=[];for(let i=1;i<lines.length;i++){const w=xat(lines[i],H/2)-xat(lines[i-1],H/2);if(w>=0.5*dw)cols.push({L:lines[i-1],R:lines[i],w})}
+  if(cols.length<6)return null;
+  let nm=-1,bw=0;cols.forEach((c,i)=>{if(xat(c.L,H/2)<W*0.5&&c.w>bw){bw=c.w;nm=i}});
+  const days=[];let i=nm+1;while(i<cols.length&&cols[i].w<1.5*dw){days.push(i);i++}
+  const summ=[];for(let k=i;k<Math.min(i+4,cols.length);k++)summ.push(k);
+  const nd=days.length,dnum={};days.forEach((ci,k)=>dnum[ci]=nd>=28?k+1:32-nd+k);
+  if(!((nd>=28&&nd<=31)||(nd>=2&&nd<=8))||summ.length<4)return null;
+  for(const c of cols)c.yl=rawLines(hm,W,H,c);
+  const pages=nd>=28?[days.filter(c=>dnum[c]<=13),days.filter(c=>dnum[c]>=14).concat(summ)]:[[],days.concat(summ)];
+  let med=0;
+  for(const pg of pages){if(!pg.length)continue;const cand=[];
+    for(const ci of pg){if(summ.includes(ci))continue;const r=headerRows(cols[ci].yl);if(r)cand.push([ci,r.rows,r.med])}
+    if(!cand.length)return null;
+    med=median(cand.map(c=>c[2]));const y1=median(cand.map(c=>c[1][0]));const good=cand.filter(c=>Math.abs(c[1][0]-y1)<0.5*med);
+    const ref=good.reduce((a,c)=>Math.abs(pg.indexOf(c[0])-(pg.length>>1))<Math.abs(pg.indexOf(a[0])-(pg.length>>1))?c:a,good[0]);
+    cols[ref[0]].rows=ref[1];const o=pg.indexOf(ref[0]);
+    for(const seq of [pg.slice(o+1),pg.slice(0,o).reverse()]){let prev=ref[1];
+      for(const ci of seq){const yl=cols[ci].yl,nw=prev.map(y=>{let bj=null;for(const v of yl)if(bj===null||Math.abs(v-y)<Math.abs(bj-y))bj=v;return bj!==null&&Math.abs(bj-y)<0.35*med?bj:y});cols[ci].rows=nw;prev=nw}}
+    for(const ci of pg)cols[ci].med=med}
+  const clean=new Uint8Array(W*H);for(let q=0;q<W*H;q++)clean[q]=b[q]&&!hm[q]&&!vm[q]?1:0;
+  const nrows=Math.max(...days.concat(summ).map(ci=>(cols[ci].rows||[]).length))-1;
+  if(nrows<30)return null;
+  return {canvas,W,H,cols,days,dnum,summ,clean,med,nrows:Math.min(48,nrows),nd}}
+function cellBox(G,ci,k){const c=G.cols[ci],r=c.rows;if(!r||k+1>=r.length)return null;const t=r[k],bt=r[k+1],h=bt-t,ym=(t+bt)/2,xa=xat(c.L,ym),xb=xat(c.R,ym),w=xb-xa;
+  return [Math.round(xa+w*.12),Math.round(t+h*.12),Math.round(xb-w*.12),Math.round(bt-h*.12)]}
+function feat(G,bx){const [x0,y0,x1,y1]=bx,W=G.W,cw=x1-x0,ch=y1-y0;if(cw<2||ch<2)return [0,0,0];
+  const seen=new Uint8Array(cw*ch);let best=[0,0,0];const st=[];
+  for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){const i=y*cw+x;if(seen[i]||!G.clean[(y0+y)*W+x0+x])continue;
+    let a=0,mnx=x,mxx=x,mny=y,mxy=y;st.push(i);seen[i]=1;
+    while(st.length){const p=st.pop(),px=p%cw,py=(p-px)/cw;a++;if(px<mnx)mnx=px;if(px>mxx)mxx=px;if(py<mny)mny=py;if(py>mxy)mxy=py;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const nx=px+dx,ny=py+dy;if(nx<0||ny<0||nx>=cw||ny>=ch)continue;const q=ny*cw+nx;if(!seen[q]&&G.clean[(y0+ny)*W+x0+nx]){seen[q]=1;st.push(q)}}}
+    if(a>best[0])best=[a,(mxy-mny+1)/ch,(mxx-mnx+1)/cw]}
+  return best}
+function classify(G){const L=[],S=[];
+  for(const ci of G.days)for(let k=0;k<G.nrows;k++){const bx=cellBox(G,ci,k);if(!bx)continue;const [a,hr,wr]=feat(G,bx);if(a>=7&&(hr>=0.5||(hr>=0.42&&wr>=0.18)))L.push({row:k+1,day:G.dnum[ci],bx})}
+  G.summ.forEach((ci,si)=>{for(let k=0;k<G.nrows;k++){const bx=cellBox(G,ci,k);if(!bx)continue;const [a,hr]=feat(G,bx);if(a>=6&&hr>=0.35)S.push({row:k+1,si,bx})}});
+  return {L,S}}
+function rotate(src,deg){if(!deg)return src;const c=document.createElement('canvas');c.width=deg%180?src.height:src.width;c.height=deg%180?src.width:src.height;const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(deg*Math.PI/180);x.drawImage(src,-src.width/2,-src.height/2);return c}
+function scaled(img,max){const s=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(img,0,0,c.width,c.height);return c}
+function analyze(img){ // img: canvas/Image of the original photo
+  const base=scaled(img,1600),land=base.width>=base.height;
+  const order=land?[0,180,270,90]:[270,90,0,180];
+  for(const deg of order){const c=rotate(base,deg);let G=null;try{G=build(c)}catch(e){G=null}
+    if(G){G.deg=deg;G.scale=base.width/img.width;const C=classify(G);G.L=C.L;G.S=C.S;return G}}
+  return null}
+function sheet(G,items,label,tw,th,per,hi){const src=hi||G.canvas,f=src.width/G.canvas.width;
+  const rows=Math.ceil(items.length/per)||1,c=document.createElement('canvas');c.width=per*(tw+10)+10;c.height=rows*(th+24)+10;
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.font='bold 15px sans-serif';x.textBaseline='top';
+  items.forEach((it,i)=>{const [x0,y0,x1,y1]=it.bx,w=x1-x0,h=y1-y0,px=w*.25,py=h*.25,sx=Math.max(0,x0-px),sy=Math.max(0,y0-py),sw=Math.min(G.W-sx,w+2*px),sh=Math.min(G.H-sy,h+2*py);
+    const s=Math.min(tw/sw,th/sh),gx=10+(i%per)*(tw+10),gy=10+Math.floor(i/per)*(th+24);
+    x.drawImage(src,sx*f,sy*f,sw*f,sh*f,gx,gy+20,sw*s,sh*s);x.strokeStyle='#c00';x.lineWidth=1;x.strokeRect(gx-1,gy+19,tw+2,th+2);x.fillStyle='#c00';x.fillText(label+(i+1),gx+1,gy+2)});
+  return c}
+function tiles(G,hi){
+  const act=G.L.map(t=>t.row).concat(G.S.map(t=>t.row)),mx=Math.min(G.nrows,Math.max(0,...act)+1);
+  const D=G.L.slice().sort((a,b)=>a.row-b.row||a.day-b.day);
+  const R=[];for(let row=1;row<=mx;row++)G.summ.forEach((ci,si)=>{const bx=cellBox(G,ci,row-1);if(bx)R.push({row,si,bx})});
+  return {D,R,dSheet:D.length?sheet(G,D,'D',84,64,10,hi):null,rSheet:sheet(G,R,'R',128,60,8,hi)}}
+return {analyze,tiles,cellBox,xat,rotate,scaled}
+})();
+
+</script>
+<script>
 {
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -532,6 +647,58 @@ function cleanMarks(v){
       const run=t.slice(c,e);if(run.some(x=>!MARK.test(x))&&(run.length>=2||!/^[A-Z]$/i.test(run[0]))){for(let q=c;q<e;q++)t[q]='-';if(run.length>=3){const tx=run.join('').toUpperCase(),ds=run.map((_,q)=>st+c+q);const ex=(v.catatan=v.catatan||[]).find(n=>n.teks.replace(/\s/g,'').toUpperCase()===tx);if(ex)ex.hari=[...new Set(ex.hari.concat(ds))];else v.catatan.push({teks:tx,hari:ds})}}c=e}
     v.siswa[ri].hari=t.join(' ');
   });
+}
+const TILE_TXT=hasD=>`${hasD?`IMAGE D is a sheet of small numbered tiles D1, D2, ... Each tile is ONE cell from the daily columns of the attendance sheet. For EVERY tile report "isi": exactly what is handwritten in that cell: "S", "I", "A" or "D" (also lowercase or cursive forms; a small "i" is "I"), "." if it is only a dot, dash, tick or empty, or the actual letter/digit if it is something else (e.g. a letter of a written note such as R, E, M, T, G, L, B, U, H, or a digit).\n`:''}IMAGE R is a sheet of numbered tiles R1, R2, ... Each tile is ONE cell of the summary columns (Sakit, Ijin, Lain-lain, Jumlah). For EVERY tile report "isi": the handwritten number in that cell, or "" if there is none. A handwritten 1 is often only a short thin stroke — count it. Ignore printed border lines and faint mirrored writing showing through from the back of the paper. Judge each tile on its own; do not try to make numbers add up.\nReport every tile exactly once, using its printed label as "id".`;
+const GRID_PROMPT=hasD=>`You are reading an Indonesian school attendance sheet (daftar hadir siswa). Return JSON only.
+IMAGE 1 is the whole sheet, upright. From it read:
+- "bulan" (month number 1-12) and "tahun" (4-digit year) from "Bulan / Tahun".
+- "siswa": for every printed row number (No. Urut) that has a student name or NIS: {"no": the printed number, "nis": digits only, "nama": the name as written}. If the No. Urut column is not visible, number the students from the top starting at 1. Skip rows that have neither a name nor a NIS.
+${hasD?'IMAGE 2 is IMAGE D and IMAGE 3 is IMAGE R.':'IMAGE 2 is IMAGE R (there is no IMAGE D; return "hari": []).'}
+${TILE_TXT(hasD)}
+FORMAT: {"bulan":11,"tahun":2026,"siswa":[{"no":1,"nis":"16493","nama":"Aira Zalfa Kharisma"}],"hari":[{"id":"D1","isi":"S"}],"ringkasan":[{"id":"R1","isi":"1"},{"id":"R2","isi":""}]}`;
+const TILE_PROMPT=hasD=>`${hasD?'IMAGE 1 is IMAGE D and IMAGE 2 is IMAGE R.':'IMAGE 1 is IMAGE R (return "hari": []).'}\n${TILE_TXT(hasD)}\nReturn JSON only. FORMAT: {"hari":[{"id":"D1","isi":"S"}],"ringkasan":[{"id":"R1","isi":"1"}]}`;
+const TARR={type:'ARRAY',items:{type:'OBJECT',properties:{id:{type:'STRING'},isi:{type:'STRING'}},required:['id','isi']}};
+const GSCHEMA={type:'OBJECT',properties:{bulan:{type:'INTEGER'},tahun:{type:'INTEGER'},siswa:{type:'ARRAY',items:{type:'OBJECT',properties:{no:{type:'INTEGER'},nis:{type:'STRING'},nama:{type:'STRING'}},required:['no','nis','nama']}},hari:TARR,ringkasan:TARR},required:['bulan','tahun','siswa','hari','ringkasan']};
+const TSCHEMA={type:'OBJECT',properties:{hari:TARR,ringkasan:TARR},required:['hari','ringkasan']};
+async function loadCanvas(blob){const u=URL.createObjectURL(blob);try{const im=new Image();im.src=u;await im.decode();const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);return c}finally{URL.revokeObjectURL(u)}}
+const tmap=a=>{const m=new Map();for(const t of a||[])if(t&&t.id!=null)m.set(String(t.id).toUpperCase().replace(/\s/g,''),String(t.isi==null?'':t.isi).trim());return m};
+const MKS=/^[SIAD]$/;
+function assemble(G,T,raw,B){
+  const num=x=>{const k=parseInt(String(x||'').replace(/[^\d]/g,''),10);return Number.isFinite(k)&&k>0?k:0};
+  const dA=tmap(raw.hari),rA=tmap(raw.ringkasan),dB=B?tmap(B.hari):null,rB=B?tmap(B.ringkasan):null,unsure=new Set();
+  const norml=v=>{v=String(v||'').trim();if(!v||/^[.\-·,'`_~|]+$/.test(v))return '.';return v.length===1?v.toUpperCase():v.toUpperCase()};
+  const dm={};T.D.forEach((t,i)=>{const id='D'+(i+1),v=norml(dA.get(id));(dm[t.row]=dm[t.row]||{})[t.day]=v;if(dB&&dB.has(id)&&norml(dB.get(id))!==v)unsure.add(t.row)});
+  // activity notes: a day column with several letters incl. non-S/I/A/D, or a run of >=3 consecutive letters in a row incl. non-S/I/A/D
+  const note=new Set(),notes=[],byDay={};
+  for(const r in dm)for(const d in dm[r])if(dm[r][d]!=='.')(byDay[d]=byDay[d]||[]).push(dm[r][d]);
+  for(const d in byDay){const a=byDay[d];if(a.length>=3&&a.some(x=>!MKS.test(x))){note.add(+d);notes.push({teks:'tulisan menurun "'+a.join('')+'"',hari:[+d]})}}
+  for(const r in dm){const ds=Object.keys(dm[r]).map(Number).filter(d=>dm[r][d]!=='.').sort((a,b)=>a-b);
+    for(let i=0;i<ds.length;){let j=i;while(j+1<ds.length&&ds[j+1]===ds[j]+1)j++;const run=ds.slice(i,j+1);
+      if(run.length>=3&&run.some(d=>!MKS.test(dm[r][d]))){run.forEach(d=>note.add(d));notes.push({teks:run.map(d=>dm[r][d]).join(''),hari:run})}i=j+1}}
+  const sm={};T.R.forEach((t,i)=>{const id='R'+(i+1),s=rA.get(id)||'',v=num(s);const o=(sm[t.row]=sm[t.row]||[0,0,0,null]);o[t.si]=t.si===3?(s?v||null:null):v;if(rB&&rB.has(id)&&num(rB.get(id))!==v)unsure.add(t.row)});
+  const vd=G.days.map(ci=>G.dnum[ci]).sort((a,b)=>a-b),d0=vd[0],d1=vd[vd.length-1],full=G.nd>=28;
+  const siswa=[];
+  for(const s of raw.siswa||[]){const no=num(s.no);const nama=String(s.nama||'').replace(/\s+/g,' ').trim(),nis=String(s.nis||'').replace(/\D/g,'');if(!no||(!nama&&!nis))continue;
+    const m=dm[no]||{},c={s:0,i:0,a:0},tk=[];
+    for(let d=d0;d<=d1;d++){const v=m[d]||'.';tk.push(note.has(d)&&v!=='.'?'-':v);if(note.has(d))continue;if(v==='S')c.s++;else if(v==='I')c.i++;else if(v==='A')c.a++}
+    const q=sm[no]||[0,0,0,null],r={no,nis,nama,hari:tk.join(' '),j:q[3],ragu:unsure.has(no)};
+    if(full){r.s=c.s;r.i=c.i;r.l=c.a;if(c.s!==q[0]||c.i!==q[1]||c.a!==q[2])r.alt={s:q[0],i:q[1],l:q[2]}}
+    else{r.s=q[0];r.i=q[1];r.l=q[2]}
+    siswa.push(r)}
+  const n=x=>{const k=parseInt(x,10);return Number.isFinite(k)&&k>0?k:0};
+  return {bulan:n(raw.bulan)<=12?n(raw.bulan):0,tahun:n(raw.tahun),hm:d0,catatan:notes.slice(0,12),siswa,grid:full?'penuh':'potong'};
+}
+async function readGrid(sc){
+  let src;try{src=await loadCanvas(blobs[sc.id])}catch(e){return null}
+  const G=GE.analyze(src);if(!G)return null;
+  const hi=GE.rotate(src,G.deg),T=GE.tiles(G,hi);
+  if(G.deg){try{const rb=await toBlobP(hi,.9);blobs[sc.id]=rb;if(imgs[sc.id])URL.revokeObjectURL(imgs[sc.id]);imgs[sc.id]=URL.createObjectURL(rb);idbPut(sc)}catch(e){}}
+  const up=await toBlobP(GE.scaled(hi,2400),.88),ims=[up],hasD=!!T.dSheet,tiles=[];
+  if(hasD)tiles.push(await toBlobP(T.dSheet,.9));tiles.push(await toBlobP(T.rSheet,.9));
+  const raw=await ask(ims.concat(tiles),GRID_PROMPT(hasD),GSCHEMA,sc,'Membaca…');
+  let B=null;
+  if(S.verify!==false){try{B=await ask(tiles,TILE_PROMPT(hasD),TSCHEMA,sc,'Membaca ulang kotak…')}catch(e){if(e&&(e.stop||sc.cancel))throw e}}
+  return assemble(G,T,raw,B);
 }
 function parseJ(t){if(t&&typeof t==='object')return t;t=String(t||'');const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('Jawaban pembaca bukan JSON');return JSON.parse(t.slice(a,b+1))}
 function norm(v){
@@ -681,7 +848,7 @@ async function pickModel(){
 }
 
 /* ---------- storage ---------- */
-const clean=s=>({alignWarn:!!s.alignWarn,id:s.id,kelas:kOf(s),bulan:s.bulan,tahun:s.tahun,hm:s.hm||0,catatan:s.catatan||[],siswa:s.siswa,nama:s.nama||'',created:s.created,by:s.by||''});
+const clean=s=>({grid:s.grid||'',alignWarn:!!s.alignWarn,id:s.id,kelas:kOf(s),bulan:s.bulan,tahun:s.tahun,hm:s.hm||0,catatan:s.catatan||[],siswa:s.siswa,nama:s.nama||'',created:s.created,by:s.by||''});
 const sTimers={};
 function persist(s){
   clearTimeout(sTimers[s.id]);
@@ -732,6 +899,13 @@ async function restorePending(){const all=await idbOp('readonly',st=>st.getAll()
 async function readOne(sc){
   sc.status='read';sc.cancel=false;sc.ctl=new AbortController();renderScan();
   try{
+    let gv=null;try{gv=await readGrid(sc)}catch(e){if(e&&(e.stop||e.daily||sc.cancel))throw e;gv=null}
+    if(gv&&gv.siswa.length){
+      Object.assign(sc,gv,{status:'ok',err:'',by:api.mode});
+      if(sc.bulan&&!sc.tahun)sc.tahun=inferYear(sc.bulan);
+      if(sc.bulan&&kOf(sc)===(S.kelas||'').trim()&&!inView(sc)){S.ta=taOf(sc.bulan,sc.tahun);if(S.smt!=='tahun')S.smt=smtOf(sc.bulan);saveSet();toast('Foto '+BULAN[sc.bulan-1]+' '+sc.tahun+' masuk ke '+perLabel()+'. Tampilan dipindah ke periode itu.')}
+      persist(sc);idbDel(sc.id);return;
+    }
     let land=false;try{const d=await imgSize(blobs[sc.id]);land=d.w>=d.h*1.05}catch(e){}
     const thor=S.verify!==false||!land;
     let fcrop=null;if(!thor){try{fcrop=await labeledCrop(origs[sc.id]||blobs[sc.id],null,0)}catch(e){}}
@@ -804,7 +978,7 @@ const marks=r=>{const t={s:0,i:0,a:0,n:0,d:[]};const xs=String(r.hari||'').split
   xs.forEach((x,k)=>{const c=/^s$/i.test(x)?'s':/^i$/i.test(x)?'i':/^a$/i.test(x)?'a':'';if(c)t[c]++;if(x!=='.'&&x!=='-'&&x!=='·')t.d.push([x.toUpperCase(),k])});return t};
 const markTxt=(r,hm)=>{const t=marks(r);if(!t.n)return '';const st=hm||(t.full?1:Math.max(1,32-t.n)),g={};for(const [x,k] of t.d)(g[x]=g[x]||[]).push(st+k);const lb={D:'Dispen (hadir)'};const o=Object.entries(g).map(([x,ds])=>(lb[x]||x)+': tgl '+ds.join(', '));return (t.full?'':'(tgl '+st+'–'+(st+t.n-1)+') ')+(o.join(' · ')||'hadir semua')};
 const markGap=r=>{const t=marks(r);return t.full?(t.s!==r.s||t.i!==r.i||t.a!==r.l):(t.s>r.s||t.i>r.i||t.a>r.l)};
-const flagOf=r=>{const f=[];if(markGap(r)&&!r.okMark){const t=marks(r);f.push(t.full?'tanda harian sebulan: S '+t.s+', I '+t.i+', A '+t.a+' ≠ ringkasan':(()=>{const g=[];if(t.s>r.s)g.push(t.s+' S');if(t.i>r.i)g.push(t.i+' I');if(t.a>r.l)g.push(t.a+' A');return 'ada tanda '+g.join(', ')+' di kolom tanggal, tapi kolom ringkasan lebih kecil/kosong'})())}if(r.prev)f.push('baca ke-2 mengoreksi, semula S'+r.prev.s+' I'+r.prev.i+' L'+r.prev.l);if(r.j!=null&&sum(r)!==r.j&&!r.okSum)f.push('S+I+L='+sum(r)+', tertulis '+r.j);if(r.ragu&&!r.prev)f.push('pembaca ragu');return f};
+const flagOf=r=>{const f=[];if(r.alt&&!r.okSum)f.push('sekretaris menulis S'+r.alt.s+' I'+r.alt.i+' L'+r.alt.l+'; tanda harian S'+r.s+' I'+r.i+' A'+r.l+' (dipakai tanda harian)');if(markGap(r)&&!r.okMark){const t=marks(r);f.push(t.full?'tanda harian sebulan: S '+t.s+', I '+t.i+', A '+t.a+' ≠ ringkasan':(()=>{const g=[];if(t.s>r.s)g.push(t.s+' S');if(t.i>r.i)g.push(t.i+' I');if(t.a>r.l)g.push(t.a+' A');return 'ada tanda '+g.join(', ')+' di kolom tanggal, tapi kolom ringkasan lebih kecil/kosong'})())}if(r.prev)f.push('baca ke-2 mengoreksi, semula S'+r.prev.s+' I'+r.prev.i+' L'+r.prev.l);if(r.j!=null&&sum(r)!==r.j&&!r.okSum&&!r.alt)f.push('S+I+L='+sum(r)+', tertulis '+r.j);if(r.ragu&&!r.prev)f.push('pembaca ragu');return f};
 const tc=s=>String(s||'').toLowerCase().replace(/(^|[\s\-'.])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase());
 const nk=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[^a-z]/g,'');
 function dice(a,b){a=nk(a);b=nk(b);if(!a||!b)return 0;if(a===b)return 1;if(a.length<2||b.length<2)return 0;
@@ -883,7 +1057,7 @@ function renderReview(){
   $('#rvBody').innerHTML=s.siswa.map((r,k)=>rowHtml(r,k)).join('');
   rvSum(s);
 }
-const fcell=(r,k)=>{const f=flagOf(r);return f.length?esc(f.join('; '))+' <button data-okrow="'+k+'">OK</button>'+(r.prev?' <button data-undo="'+k+'">Pakai semula</button>':'')+(markGap(r)&&!r.okMark?' <button data-mark="'+k+'">'+(marks(r).full?'Pakai hitungan tanda':'Isi dari tanda')+'</button>':''):''};
+const fcell=(r,k)=>{const f=flagOf(r);return f.length?esc(f.join('; '))+' <button data-okrow="'+k+'">OK</button>'+(r.alt&&!r.okSum?' <button data-usesum="'+k+'">Pakai tulisan sekretaris</button>':'')+(r.prev?' <button data-undo="'+k+'">Pakai semula</button>':'')+(markGap(r)&&!r.okMark?' <button data-mark="'+k+'">'+(marks(r).full?'Pakai hitungan tanda':'Isi dari tanda')+'</button>':''):''};
 function rowHtml(r,k){const f=flagOf(r);return `<tr data-k="${k}" class="${f.length?'warn':''}"><td class="num">${esc(r.no)}</td><td><input class="nis" data-f="nis" inputmode="numeric" value="${esc(r.nis)}" aria-label="NIS"></td><td><input class="nm" data-f="nama" value="${esc(r.nama)}" aria-label="Nama"></td><td><input class="n" data-f="s" type="number" min="0" inputmode="numeric" value="${r.s}" aria-label="Sakit"></td><td><input class="n" data-f="i" type="number" min="0" inputmode="numeric" value="${r.i}" aria-label="Ijin"></td><td><input class="n" data-f="l" type="number" min="0" inputmode="numeric" value="${r.l}" aria-label="Lain-lain"></td><td class="small mut" style="min-width:9em;max-width:14em">${esc(markTxt(r,(curScan()||{}).hm))}</td><td class="num" style="text-align:center">${r.j==null?'<span class="mut small">kosong</span>':esc(r.j)}</td><td class="f">${fcell(r,k)}</td><td><button class="x" data-delrow="${k}" aria-label="Hapus baris">×</button></td></tr>`}
 const rng=a=>{a=[...new Set(a)].sort((x,y)=>x-y);const o=[];for(let i=0;i<a.length;){let j=i;while(j+1<a.length&&a[j+1]===a[j]+1)j++;o.push(j>i?a[i]+'–'+a[j]:''+a[i]);i=j+1}return o.join(', ')};
 const noteTxt=s=>(s.catatan||[]).map(c=>c.teks+(c.hari.length?' (tgl '+rng(c.hari)+')':'')).join('; ');
@@ -947,7 +1121,7 @@ function renderArsip(){
     return `<div><h3>${x.kelas?'Kelas '+esc(x.kelas):'Tanpa nama kelas'} · ${esc(x.ta)}</h3><div class="ms">${[7,8,9,10,11,12,0,1,2,3,4,5,6].map(m=>m?`<span class="${x.m.has(m)?'on':''}">${BS[m-1]}</span>`:'<i></i>').join('')}</div><div class="bt"><button ${a} data-s="ganjil" class="${cur&&S.smt==='ganjil'?'on':''}">Ganjil ${gj}/6</button><button ${a} data-s="genap" class="${cur&&S.smt==='genap'?'on':''}">Genap ${gp}/6</button><button ${a} data-s="tahun" class="${cur&&S.smt==='tahun'?'on':''}">Setahun</button></div></div>`}).join('');
 }
 function setView(k,ta,smt){if(k!=null)S.kelas=k;if(ta)S.ta=ta;if(smt)S.smt=smt;cur=null;saveSet();renderAll()}
-function renderMode(){const f=S.verify===false;document.querySelectorAll('#mSeg button').forEach(b=>b.classList.toggle('on',(b.dataset.mode==='fast')===f));$('#mHint').textContent=f?'Hemat kuota. Foto tegak tetap dibaca Teliti.':'Paling akurat, untuk semua foto.';const c=$('#sVerify');if(c)c.checked=!f}
+function renderMode(){const f=S.verify===false;document.querySelectorAll('#mSeg button').forEach(b=>b.classList.toggle('on',(b.dataset.mode==='fast')===f));$('#mHint').textContent=f?'Kotak dibaca 1×, hemat kuota.':'Kotak dibaca 2× dan dibandingkan.';const c=$('#sVerify');if(c)c.checked=!f}
 function renderAll(){camButtons();renderMode();renderBar();renderArsip();head();renderScan();renderReview();renderRekap();renderSet()}
 
 /* ---------- export ---------- */
@@ -1047,6 +1221,8 @@ $('#rvBody').addEventListener('input',e=>{const t=e.target,f=t.dataset.f;if(!f)r
 $('#rvBody').addEventListener('click',e=>{const s=curScan();const ok=e.target.closest('[data-okrow]'),dl=e.target.closest('[data-delrow]');
   const un=e.target.closest('[data-undo]');
   if(un){const r=s.siswa[+un.dataset.undo];Object.assign(r,{s:r.prev.s,i:r.prev.i,l:r.prev.l,j:r.prev.j});delete r.prev;r.ragu=false;persist(s);renderReview();renderScan()}
+  const us=e.target.closest('[data-usesum]');
+  if(us){const r=s.siswa[+us.dataset.usesum];const m={s:r.s,i:r.i,l:r.l};Object.assign(r,r.alt);r.alt=m;r.okSum=true;r.okMark=true;r.ragu=false;persist(s);renderReview();renderScan()}
   const mk=e.target.closest('[data-mark]');
   if(mk){const r=s.siswa[+mk.dataset.mark],t=marks(r);if(t.full){r.s=t.s;r.i=t.i;r.l=t.a}else{r.s=Math.max(r.s,t.s);r.i=Math.max(r.i,t.i);r.l=Math.max(r.l,t.a)}r.okMark=true;persist(s);renderReview();renderScan()}
   if(ok){const r=s.siswa[+ok.dataset.okrow];r.ragu=false;r.okMark=true;r.okSum=true;delete r.prev;persist(s);renderReview();renderScan()}
@@ -1073,7 +1249,7 @@ $('#bkOut').addEventListener('click',()=>{const d=JSON.stringify({app:'rekap-abs
 $('#bkIn').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const j=JSON.parse(await f.text());if(!Array.isArray(j.scans))throw new Error('Format tidak dikenal');
     if(j.setelan){const t=j.setelan;Object.assign(S,{sekolah:t.sekolah||S.sekolah,kelas:t.kelas||S.kelas,smt:t.smt||S.smt,ta:t.ta||S.ta});Object.assign(S.walis,t.walis||{});Object.assign(S.hari,t.hari||{})}saveSet();let n=0;
-    for(const s of j.scans){if(!s||!s.id||!Array.isArray(s.siswa))continue;const x={catatan:Array.isArray(s.catatan)?s.catatan.map(c=>({teks:String(c&&c.teks||'').slice(0,60),hari:(Array.isArray(c&&c.hari)?c.hari:[]).map(Number).filter(d=>d>=1&&d<=31)})):[],hm:+s.hm||0,id:String(s.id).replace(/[^\w-]/g,''),kelas:String(s.kelas==null?(S.kelas||''):s.kelas).trim(),bulan:+s.bulan||0,tahun:+s.tahun||0,nama:String(s.nama||''),created:+s.created||Date.now(),by:String(s.by||''),status:'ok',siswa:s.siswa.map(r=>({no:+r.no||0,nis:String(r.nis||''),nama:String(r.nama||''),s:+r.s||0,i:+r.i||0,l:+r.l||0,j:r.j==null?null:+r.j,ragu:!!r.ragu,hari:String(r.hari||'').slice(0,100),okMark:!!r.okMark,okSum:!!r.okSum,...(r.prev?{prev:{s:+r.prev.s||0,i:+r.prev.i||0,l:+r.prev.l||0,j:r.prev.j==null?null:+r.prev.j}}:{})}))};
+    for(const s of j.scans){if(!s||!s.id||!Array.isArray(s.siswa))continue;const x={catatan:Array.isArray(s.catatan)?s.catatan.map(c=>({teks:String(c&&c.teks||'').slice(0,60),hari:(Array.isArray(c&&c.hari)?c.hari:[]).map(Number).filter(d=>d>=1&&d<=31)})):[],hm:+s.hm||0,id:String(s.id).replace(/[^\w-]/g,''),kelas:String(s.kelas==null?(S.kelas||''):s.kelas).trim(),bulan:+s.bulan||0,tahun:+s.tahun||0,nama:String(s.nama||''),created:+s.created||Date.now(),by:String(s.by||''),status:'ok',siswa:s.siswa.map(r=>({no:+r.no||0,nis:String(r.nis||''),nama:String(r.nama||''),s:+r.s||0,i:+r.i||0,l:+r.l||0,j:r.j==null?null:+r.j,ragu:!!r.ragu,hari:String(r.hari||'').slice(0,100),okMark:!!r.okMark,okSum:!!r.okSum,...(r.alt?{alt:{s:+r.alt.s||0,i:+r.alt.i||0,l:+r.alt.l||0}}:{}),...(r.prev?{prev:{s:+r.prev.s||0,i:+r.prev.i||0,l:+r.prev.l||0,j:r.prev.j==null?null:+r.prev.j}}:{})}))};
       scans=scans.filter(y=>y.id!==x.id);scans.push(x);persist(x);n++}
     renderAll();toast(n+' foto dipulihkan')}catch(err){toast('Gagal memulihkan: '+err.message)}});
 $('#wipe').addEventListener('click',async e=>{const b=e.currentTarget;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tekan sekali lagi untuk menghapus';setTimeout(()=>{b.dataset.sure='';b.textContent='Hapus semua data'},4000);return}

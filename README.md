@@ -25,3 +25,9 @@ API key dan hasil baca hanya disimpan di browser perangkat Anda (localStorage).
 - Semester dan tahun ajaran dikenali otomatis dari tulisan "Bulan / Tahun" (Juli–Desember = Ganjil, Januari–Juni = Genap).
 - Periode **Ganjil**, **Genap**, atau **Setahun** (12 bulan, dengan subtotal per semester).
 - Tab **Arsip** berisi semua kelas dan tahun ajaran yang pernah discan.
+
+## Cara kerja pembacaan (sejak Desember 2026)
+1. Aplikasi memetakan tabel sendiri (tanpa AI): orientasi foto, garis baris di tiap halaman, kolom tanggal 1–31 dan kolom Sakit/Ijin/Lain-lain/Jumlah. Baris dicocokkan menurut urutan garis per halaman, jadi halaman kiri dan kanan yang tidak sejajar tidak lagi membuat angka bergeser.
+2. Kotak tanggal yang berisi huruf (bukan titik) dan kotak ringkasan dipotong menjadi ubin bernomor; AI hanya membaca isi tiap ubin (S/I/A/D/angka) dan daftar nama.
+3. Hitungan tanda S/I/A wali kelas dibandingkan dengan kolom ringkasan sekretaris. Rekap memakai tanda wali kelas; perbedaan ditandai kuning.
+4. Catatan kegiatan (REMEDIAL, ASTS, KUNJUNGAN INDUSTRI, dll.) dikenali dan tidak dihitung sebagai absen.
